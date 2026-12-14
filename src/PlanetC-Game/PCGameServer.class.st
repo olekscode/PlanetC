@@ -197,6 +197,8 @@ PCGameServer >> handleGameMasterRequest: aDictionary from: aClient [
 	type = 'gmShowCharts' ifTrue: [
 		^ self broadcast: (game resultsMessage at: 'type' put: 'charts'; yourself) ].
 
+	type = 'gmShowQr' ifTrue: [ ^ self broadcast: (Dictionary new at: 'type' put: 'showQr'; at: 'show' put: (aDictionary at: 'show'); yourself) ].
+	type = 'gmShowTab' ifTrue: [ ^ self broadcast: (Dictionary new at: 'type' put: 'showTab'; at: 'tab' put: (aDictionary at: 'tab'); yourself) ].
 	type = 'gmShowBirds' ifTrue: [ ^ self broadcast: (Dictionary new at: 'type' put: 'showBirds'; at: 'show' put: (aDictionary at: 'show'); yourself) ].
 
 	type = 'gmMove' ifTrue: [
