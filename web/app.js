@@ -505,8 +505,8 @@ const handlers = {
     }
     startCountdown(m.seconds - (m.age || 0));
   },
-  turnEnded() {
-    pauseTurns();
+  turnEnded(m) {
+    if (m.turn === currentTurn) pauseTurns();
   },
   roundEnded(m) {
     locked = true;
@@ -544,7 +544,7 @@ const handlers = {
         else if (sent) { sendNow(sent.payload); lockHarvesters(); }
       } else if (m.phase === "rangerDone" || m.phase === "householdsDone") {
         handlers.round({ round: m.round });
-        handlers.turnEnded();
+        pauseTurns();
       } else if (m.phase === "newBiomass") {
         handlers.round({ round: m.round });
       } else if (m.phase === "regenerated") {

@@ -810,6 +810,7 @@ const handlers = {
   },
   turnEnded(m) {
     const households = m.turn === "households";
+    if (game.phase !== (households ? "householdsTurn" : "rangerTurn")) return;
     Object.assign(game, { phase: households ? "householdsDone" : "rangerDone", round: m.round, waiting: false, startedAt: 0 });
     gameStatus.textContent = roundLabel(m.round) + (households ? " - households have played" : " - waiting for the households turn");
     renderRound();

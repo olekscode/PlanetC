@@ -486,14 +486,18 @@ PCGame >> startRangerTurn: aPhase [
 	round := self cormasModel currentStep.
 	turnEndsAt := DateAndTime now + seconds seconds.
 	self beginNextRound.
-	[ [ server broadcast: (Dictionary new
+	[ [ | waited |
+		server broadcast: (Dictionary new
 			at: 'type' put: 'turn';
 			at: 'round' put: round;
 			at: 'turn' put: 'ranger';
 			at: 'seconds' put: seconds;
 			yourself).
 		self broadcastState.
-		(Delay forSeconds: seconds) wait.
+		waited := 0.
+		[ waited < (seconds * 1000) and: [ aPhase canProceed not ] ] whileTrue: [
+			(Delay forMilliseconds: 500) wait.
+			waited := waited + 500 ].
 		server broadcast: (Dictionary new
 			at: 'type' put: 'turnEnded';
 			at: 'round' put: round;
@@ -503,7 +507,6 @@ PCGame >> startRangerTurn: aPhase [
 			do: [ :e | Transcript showCr: 'Ranger turn crashed: ', e messageText ].
 	aPhase finishTurn.
 	server publishState ] forkNamed: 'Ranger turn'
-
 ]
 
 { #category : 'as yet unclassified' }
