@@ -3,7 +3,7 @@ gameEl.id = "game";
 gameEl.className = "hidden";
 gameEl.innerHTML = `
   <p id="roleLine"></p>
-  <p id="instructions">Waiting for the round to begin...</p>
+  <p id="instructions">Waiting for the game master to start the game.</p>
   <div class="board">
     <span></span>
     <div class="board-cols"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
@@ -489,7 +489,7 @@ const handlers = {
     unlock();
     document.querySelectorAll(".harvester-dot").forEach(d => d.classList.remove("locked"));
     if (m.round > 1) pauseTurns("Round " + m.round, "The game master will start the round.");
-    else pauseTurns();
+    else pauseTurns("Round 1", "Waiting for the game master to start the game.");
   },
   turn(m) {
     resultCard.classList.add("hidden");
@@ -549,6 +549,9 @@ const handlers = {
         handlers.round({ round: m.round });
       } else if (m.phase === "regenerated") {
         handlers.regenerated({ round: m.round });
+      } else if (m.phase === "ready" && m.round <= 1 && !m.roundResult) {
+        handlers.round({ round: m.round });
+        pauseTurns("Round 1", "Waiting for the game master to start the game.");
       } else if (m.round > 0) {
         handlers.roundEnded({ round: m.round });
       }

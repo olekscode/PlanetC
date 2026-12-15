@@ -119,14 +119,6 @@ body { background: #f4f4f2; min-height: 100vh }
 #birdsBtn[aria-pressed="true"] { background: #eef6ef; border-color: #1b7f3b }
 #birdsBtn[aria-pressed="true"] .switch { background: #1b7f3b }
 #birdsBtn[aria-pressed="true"] .switch::after { left: auto; right: .15rem }
-#gridLegend { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem 1.1rem; margin: .9rem auto 0; font-size: .85rem; color: #444 }
-#gridLegend span { display: inline-flex; align-items: center; gap: .35rem }
-#gridLegend .sw { display: inline-block; width: 16px; height: 16px; border: 1px solid #999; border-radius: 3px }
-#gridLegend .sw.protected { background: #fff; outline: 3px solid #b00020; outline-offset: -3px }
-#gridLegend .harvester { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: #000 }
-#gridLegend .bird, #gridLegend .chick { display: inline-block; width: 18px; height: 18px }
-#gridLegend .bird { background: url(/icons/bird.png) center / contain no-repeat }
-#gridLegend .chick { background: url(/icons/poussin.png) center / contain no-repeat }
 .board {
   display: grid;
   grid-template-columns: 1.4em 1fr;

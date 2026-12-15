@@ -251,7 +251,7 @@ tabs.game.addEventListener("click", () => selectTab("game"));
 tabs.results.addEventListener("click", () => selectTab("results"));
 tabs.charts.addEventListener("click", () => selectTab("charts"));
 
-const chartData = { families: [], rounds: 0, ranger: [] };
+const chartData = { families: [], rounds: 0, ranger: [], previous: [], session: 1 };
 let gmCharts = null;
 const shareChartsBtn = byId("shareChartsBtn");
 const shareChartsHint = byId("shareChartsHint");
@@ -260,7 +260,9 @@ function updateCharts(m) {
   if (m.families) chartData.families = m.families;
   if (m.rounds != null) chartData.rounds = m.rounds;
   if (m.ranger) chartData.ranger = m.ranger;
-  const ready = chartData.families.length > 0 && chartData.rounds > 0;
+  if (m.previous) chartData.previous = m.previous;
+  if (m.session) chartData.session = m.session;
+  const ready = (chartData.families.length > 0 && chartData.rounds > 0) || chartData.previous.length > 0;
   byId("chartsEmpty").classList.toggle("hidden", ready);
   byId("chartsWrap").classList.toggle("hidden", !ready);
   if (ready && window.PlanetCharts) {
@@ -495,14 +497,11 @@ nextSessionBtn.addEventListener("click", () => {
 const gamePanel = byId("gamePanel");
 const gmGrid = byId("gmGrid");
 const gameStatus = byId("gameStatus");
-const gameLegend = byId("gameLegend");
 const birdsBtn = byId("birdsBtn");
 const BIOMASS_COLORS = ["#f6f6f6", "#c8e6c9", "#81c784", "#388e3c"];
 const cellEls = [];
 let showBirds = false;
 let lastBirds = null;
-const householdsSeen = new Set();
-
 function colorForHousehold(name) {
   return "#000000";
 }
@@ -547,7 +546,6 @@ function applyHarvesters(values) {
     }
     container.innerHTML = "";
     entries.forEach(entry => {
-      householdsSeen.add(entry.household);
       for (let i = 0; i < entry.count; i++) {
         const dot = document.createElement("span");
         dot.className = "harvester-small-dot";
@@ -557,7 +555,6 @@ function applyHarvesters(values) {
       }
     });
   });
-  renderLegend();
 }
 
 function applyBirds(values) {
@@ -590,22 +587,6 @@ function applyBirds(values) {
       }
       box.title = newborns + " newborn bird(s)";
     } else if (box) box.remove();
-  });
-}
-
-function renderLegend() {
-  if (!gameLegend) return;
-  gameLegend.innerHTML = "";
-  Array.from(householdsSeen).sort().forEach(name => {
-    const item = document.createElement("span");
-    const swatch = document.createElement("i");
-    swatch.style.background = colorForHousehold(name);
-    const label = document.createElement("b");
-    label.style.fontWeight = "normal";
-    label.textContent = name;
-    item.appendChild(swatch);
-    item.appendChild(label);
-    gameLegend.appendChild(item);
   });
 }
 

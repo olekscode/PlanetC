@@ -6,7 +6,9 @@ window.PlanetCharts = (() => {
   const COLOR_BIOMASS = "#4c7a1f";
   const COLOR_HARVESTED = "#d9a441";
   const FAMILY_COLORS = ["#2a78d6", "#d6552a", "#8a3ffc", "#d12771", "#009d9a", "#b28600", "#5a6872", "#ee538b"];
+  const SESSION_COLORS = ["#d6552a", "#2a78d6", "#8a3ffc"];
   const ALL = "__all__";
+  const COMPARE = "compare";
   const SURFACE = "#fcfcfb";
 
   const CSS = `
@@ -144,13 +146,14 @@ window.PlanetCharts = (() => {
 
   function mount(container, options) {
     setup();
-    const state = { mode: "round", focus: (options && options.focus) || ALL, data: null };
+    const state = { mode: "round", focus: (options && options.focus) || ALL, data: null, view: null, count: 0 };
     container.innerHTML = `
       <div class="pc-bar">
         <div class="pc-mode" role="group" aria-label="Values">
           <button type="button" data-mode="round" aria-pressed="true">Per round</button>
           <button type="button" data-mode="total" aria-pressed="false">Cumulative</button>
         </div>
+        <div class="pc-mode pc-sessions pc-hidden" role="group" aria-label="Session"></div>
         <label>Family <select></select></label>
       </div>
       <div class="pc-grid">
@@ -161,25 +164,89 @@ window.PlanetCharts = (() => {
     const select = container.querySelector("select");
     const cards = container.querySelectorAll(".pc-card");
     const familyLegend = container.querySelector(".pc-legend");
+    const sessionBar = container.querySelector(".pc-sessions");
 
-    function render() {
-      const data = state.data;
-      if (!data || !data.families || !data.families.length || !data.rounds) return;
-      const rounds = data.rounds;
-      const pick = values => state.mode === "total" ? cumulate(values) : values;
-      const gainsOf = f => Array.from({ length: rounds }, (_, i) => (f.gains || [])[i] || 0);
-      const rangerOf = i => (data.ranger || []).find(r => r.round === i + 1) || {};
-      const births = Array.from({ length: rounds }, (_, i) => rangerOf(i).newborns || 0);
-      const afterRegen = Array.from({ length: rounds }, (_, i) => rangerOf(i).biomass ?? null);
-      const names = data.families.map(f => f.name).sort((a, b) => a.localeCompare(b));
-      const colorOf = name => names.length > 1 ? FAMILY_COLORS[names.indexOf(name) % FAMILY_COLORS.length] : COLOR_HARVEST;
+    function sessionsOf(data) {
+      const list = (data.previous || []).filter(d => d && d.rounds && d.families && d.families.length);
+      if (data.rounds && data.families && data.families.length) list.push(data);
+      return list;
+    }
+
+    function seriesOf(d, rounds) {
+      const rangerOf = i => (d.ranger || []).find(r => r.round === i + 1) || {};
+      return {
+        gainsOf: f => Array.from({ length: rounds }, (_, i) => i < d.rounds ? ((f.gains || [])[i] || 0) : null),
+        births: Array.from({ length: rounds }, (_, i) => i < d.rounds ? (rangerOf(i).newborns || 0) : null),
+        biomass: Array.from({ length: rounds }, (_, i) => rangerOf(i).biomass ?? null)
+      };
+    }
+
+    function renderSessionBar(sessions) {
+      const views = sessions.map((d, i) => String(i)).concat(sessions.length > 1 ? [COMPARE] : []);
+      if (state.count !== sessions.length || !views.includes(state.view)) state.view = String(sessions.length - 1);
+      state.count = sessions.length;
+      sessionBar.classList.toggle("pc-hidden", sessions.length < 2);
+      const labels = views.map(v => v === COMPARE ? "Compare" : "Session " + (sessions[Number(v)].session || Number(v) + 1));
+      if (sessionBar.dataset.views !== views.join()) {
+        sessionBar.dataset.views = views.join();
+        sessionBar.innerHTML = views.map((v, i) => "<button type=\"button\" data-view=\"" + v + "\">" + labels[i] + "</button>").join("");
+      }
+      sessionBar.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === state.view)));
+    }
+
+    function renderCompare(sessions) {
+      const rounds = Math.max(...sessions.map(d => d.rounds));
+      const pick = values => state.mode === "total" ? cumulate(values.map(v => v ?? 0)).map((v, i) => values[i] == null ? null : v) : values;
+      const names = [...new Set(sessions.flatMap(d => d.families.map(f => f.name)))].sort((a, b) => a.localeCompare(b));
       if (state.focus !== ALL && !names.includes(state.focus)) state.focus = ALL;
+      fillSelect(names);
+      const nameOf = (d, i) => "Session " + (d.session || i + 1);
+      const colorOf = i => SESSION_COLORS[i % SESSION_COLORS.length];
+      const harvest = sessions.map((d, i) => {
+        const s = seriesOf(d, rounds);
+        const families = state.focus === ALL ? d.families : d.families.filter(f => f.name === state.focus);
+        const values = Array.from({ length: rounds }, (_, r) => r < d.rounds ? families.reduce((sum, f) => sum + (s.gainsOf(f)[r] || 0), 0) : null);
+        return { name: nameOf(d, i), color: colorOf(i), values: pick(values) };
+      });
+      familyLegend.innerHTML = sessions.map((d, i) => "<i style=\"background:" + colorOf(i) + "\"></i>" + escapeHtml(nameOf(d, i))).join("");
+      const suffix = state.mode === "total" ? " (cumulative)" : " per round";
+      const who = state.focus === ALL ? "all families" : state.focus;
+      cards[0].querySelector("figcaption").textContent = "Harvest of " + who + suffix;
+      cards[1].querySelector("figcaption").textContent = "Newborn birds" + suffix;
+      cards[2].querySelector("figcaption").textContent = "Biomass on the grid";
+      drawLines(cards[0].querySelector("div"), rounds, harvest, ALL);
+      drawLines(cards[1].querySelector("div"), rounds,
+        sessions.map((d, i) => ({ name: nameOf(d, i), color: colorOf(i), values: pick(seriesOf(d, rounds).births) })), ALL);
+      drawLines(cards[2].querySelector("div"), rounds,
+        sessions.map((d, i) => ({ name: nameOf(d, i), color: colorOf(i), values: seriesOf(d, rounds).biomass })), ALL);
+    }
+
+    function fillSelect(names) {
       const options = [ALL].concat(names);
       if (select.options.length !== options.length || Array.from(select.options).some((o, i) => o.value !== options[i])) {
         select.innerHTML = "";
         options.forEach(n => select.add(new Option(n === ALL ? "All" : n, n)));
       }
       select.value = state.focus;
+    }
+
+    function render() {
+      if (!state.data) return;
+      const sessions = sessionsOf(state.data);
+      if (!sessions.length) return;
+      renderSessionBar(sessions);
+      if (state.view === COMPARE) return renderCompare(sessions);
+      const data = sessions[Number(state.view)];
+      const rounds = data.rounds;
+      const pick = values => state.mode === "total" ? cumulate(values) : values;
+      const s = seriesOf(data, rounds);
+      const gainsOf = s.gainsOf;
+      const births = s.births;
+      const afterRegen = s.biomass;
+      const names = data.families.map(f => f.name).sort((a, b) => a.localeCompare(b));
+      const colorOf = name => names.length > 1 ? FAMILY_COLORS[names.indexOf(name) % FAMILY_COLORS.length] : COLOR_HARVEST;
+      if (state.focus !== ALL && !names.includes(state.focus)) state.focus = ALL;
+      fillSelect(names);
       familyLegend.innerHTML = state.focus === ALL
         ? names.map(n => "<i style=\"background:" + colorOf(n) + "\"></i>" + escapeHtml(n)).join("")
         : "<i style=\"background:" + colorOf(state.focus) + "\"></i>" + escapeHtml(state.focus) +
@@ -196,11 +263,17 @@ window.PlanetCharts = (() => {
         { name: "Biomass", color: COLOR_BIOMASS, values: afterRegen }], "Biomass");
     }
 
-    container.querySelector(".pc-mode").addEventListener("click", e => {
+    container.querySelector(".pc-mode:not(.pc-sessions)").addEventListener("click", e => {
       const button = e.target.closest("button[data-mode]");
       if (!button) return;
       state.mode = button.dataset.mode;
-      container.querySelectorAll(".pc-mode button").forEach(b => b.setAttribute("aria-pressed", String(b === button)));
+      container.querySelectorAll(".pc-mode:not(.pc-sessions) button").forEach(b => b.setAttribute("aria-pressed", String(b === button)));
+      render();
+    });
+    sessionBar.addEventListener("click", e => {
+      const button = e.target.closest("button[data-view]");
+      if (!button) return;
+      state.view = button.dataset.view;
       render();
     });
     select.addEventListener("change", () => { state.focus = select.value; render(); });
@@ -208,7 +281,7 @@ window.PlanetCharts = (() => {
     return {
       update(data) { state.data = data; render(); },
       setFocus(name) { state.focus = name || ALL; render(); },
-      hasData() { return !!(state.data && state.data.rounds && state.data.families && state.data.families.length); }
+      hasData() { return !!(state.data && sessionsOf(state.data).length); }
     };
   }
 
