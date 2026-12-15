@@ -1,6 +1,6 @@
 # PlanetC
 
-This is the `dev` branch of Planet C, for **Cormas dev** and the generic Cormas game server. For Cormas master, use the release tag `2026-12-04` (see the `main` branch).
+Planet C for **Cormas dev** and the generic Cormas game server `v0.2.0`. For Cormas master, use the release tag `2026-12-04`.
 
 ## Install
 
@@ -13,7 +13,7 @@ Metacello new
 	load.
 Metacello new
 	baseline: 'CormasGameServer';
-	repository: 'github://cormas/cormas-game-server:dev';
+	repository: 'github://cormas/cormas-game-server:v0.2.0';
 	onConflict: [ :e | e useIncoming ];
 	onUpgrade: [ :e | e useIncoming ];
 	load.
@@ -24,5 +24,16 @@ Metacello new
 
 ```bash
 cd ~/Cormas/Models
-git clone -b dev https://github.com/sou-design/PlanetC.git
+git clone https://github.com/sou-design/PlanetC.git
+```
+
+## Old version (Cormas master)
+
+The version of `2026-12-04` works with Cormas master:
+
+```smalltalk
+Metacello new
+	baseline: 'PlanetC';
+	repository: 'github://sou-design/PlanetC:2026-12-04';
+	load.
 ```
