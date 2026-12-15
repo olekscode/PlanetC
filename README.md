@@ -11,6 +11,10 @@ Metacello new
 	baseline: 'Cormas';
 	repository: 'github://cormas/cormas:8c2602780b232cea1f761953b538d03be991c2fc';
 	load.
+```
+Then:
+
+```smalltalk
 Metacello new
 	baseline: 'CormasGameServer';
 	repository: 'github://cormas/cormas-game-server:v0.2.0';
