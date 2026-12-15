@@ -9,7 +9,8 @@ Class {
 		'turnEndsAt',
 		'finished',
 		'session',
-		'turnSeconds'
+		'turnSeconds',
+		'previousSessions'
 	],
 	#category : 'PlanetC-Game',
 	#package : 'PlanetC-Game'
@@ -262,7 +263,7 @@ PCGame >> move: cellIds for: aHousehold [
 	server publishState.
 ]
 
-{ #category : 'instance creation' }
+{ #category : 'initialization' }
 PCGame >> newGame [
 	self initializeSimulation.
 	(self cormasModel parameters detect: [ :p | p name = #maxSteps ]) setDefaultValueFor: self cormasModel.
@@ -271,6 +272,7 @@ PCGame >> newGame [
 	session := 1.
 	rangerRounds := OrderedCollection new.
 	householdsWithMove := Set new.
+	previousSessions := OrderedCollection new.
 	recorder := PCDataCollector new
 
 ]
@@ -386,23 +388,10 @@ PCGame >> resolveHouseholdsTurn [
 
 { #category : 'ui' }
 PCGame >> resultsMessage [
-	| families |
-	families := self householdsWithPlayer.
-	^ Dictionary new
-		at: 'type' put: 'results';
-		at: 'rounds' put: self cormasModel currentStep - 1;
-		at: 'families' put: (families collect: [ :household |
-			| gains |
-			gains := household gains.
-			Dictionary new
-				at: 'name' put: (server nameFor: household);
-				at: 'gains' put: gains asArray;
-				at: 'total' put: household totalGain;
-				at: 'stock' put: household stock;
-				at: 'harvesters' put: (self harvesterResultsFor: household);
-				yourself ]);
-		at: 'ranger' put: rangerRounds asArray;
+	^ self sessionResults
+		at: 'previous' put: previousSessions asArray;
 		yourself
+
 ]
 
 { #category : 'game flow' }
@@ -430,6 +419,29 @@ PCGame >> saveData: aBlock [
 { #category : 'accessing' }
 PCGame >> session [
 	^ session
+]
+
+{ #category : 'broadcast' }
+PCGame >> sessionResults [
+	| families |
+	families := self householdsWithPlayer.
+	^ Dictionary new
+		at: 'type' put: 'results';
+		at: 'session' put: session;
+		at: 'rounds' put: self cormasModel currentStep - 1;
+		at: 'families' put: (families collect: [ :household |
+			| gains |
+			gains := household gains.
+			Dictionary new
+				at: 'name' put: (server nameFor: household);
+				at: 'gains' put: gains asArray;
+				at: 'total' put: household totalGain;
+				at: 'stock' put: household stock;
+				at: 'harvesters' put: (self harvesterResultsFor: household);
+				yourself ]);
+		at: 'ranger' put: rangerRounds asArray;
+		yourself
+
 ]
 
 { #category : 'initialization' }
@@ -509,9 +521,10 @@ PCGame >> startRangerTurn: aPhase [
 	server publishState ] forkNamed: 'Ranger turn'
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'game flow' }
 PCGame >> startSecondSession [
 	(self phase = 'ended' and: [ session ~= 2 ]) ifFalse: [ ^ 'notReady' ].
+	previousSessions add: self sessionResults.
 	self initializeSimulation.
 	(self cormasModel parameters detect: [ :p | p name = #maxSteps ]) setDefaultValueFor: self cormasModel.
 	finished := false.
