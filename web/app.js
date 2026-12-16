@@ -1,8 +1,202 @@
+(function () {
+  const COLORS = ["#f6f6f6", "#c8e6c9", "#81c784", "#388e3c"];
+  const OWN = "#2a78d6";
+  const OTHER = "#000000";
+
+  const HOUSEHOLD_PAGES = [
+    {
+      board: "legend",
+      title: n => `Welcome! You are the leader of a clan of ${n} harvester(s).`,
+      text: n => [`You clan will have ${n} harvester(s). They depend on your decisions to live a good life. The landscape where you will be living is made of 20 squares identified by a letter and a number. Each square contains biomass, the colour tells you how much.`]
+    },
+    {
+      board: "question",
+      title: () => "The biomass that grows in this landscape is the only source of food for your harvesters.",
+      text: () => [
+        "Biomass will increase or decrease based on its own natural dynamics and what happens in the square. The problem is that you don’t know how, since you are new to this landscape.",
+        "Each of your harvesters needs one biomass per turn to be in good health."
+      ]
+    },
+    {
+      board: "harvesters",
+      title: () => "Each of your harvesters needs one biomass per turn to be in good health.",
+      text: () => [
+        "Each round, you have to indicate squares for your harvesters to go and collect biomass. Other clan leaders will give instructions to their own harvesters.",
+        "One harvester can only go to one square but several harvesters can go to the same square.",
+        "One harvester will harvest up to 2 biomass from its square if it is available, before returning home."
+      ]
+    }
+  ];
+
+  const RANGER_PAGES = [
+    {
+      board: "legend",
+      title: () => "You have been hired by the Office for Environment as a Park Manager.",
+      text: () => ["The landscape you will manage is made of 20 squares identified by a letter and a number. Each square contains biomass, the colour tells you how much."]
+    },
+    {
+      board: "birds",
+      title: () => "Your objective is to ensure the protection and reproduction of a species of bird.",
+      text: () => ["Adults arrive each round and nest in biomass with 2 or 3."]
+    },
+    {
+      board: "disturbance",
+      title: () => "The reproductive success is linked on disturbance on the nesting cell and around it.",
+      text: () => []
+    },
+    {
+      board: "plain",
+      title: () => "You don\u2019t play at the first round.",
+      text: () => []
+    }
+  ];
+
+  const HARVESTERS = { 1: [OWN], 3: [OTHER, OTHER, OTHER], 6: [OTHER, OTHER], 8: [OWN, OTHER], 12: [OTHER, OTHER, OTHER, OTHER, OTHER], 16: [OWN], 17: [OTHER, OTHER, OTHER, OTHER], 20: [OTHER, OTHER] };
+  const QUESTION = { 8: [OTHER, OTHER], 9: [OTHER] };
+  const PROTECTED = [9, 10, 14];
+  const DISTURBANCE = { 9: [OTHER, OTHER], 13: [OTHER], 15: [OTHER, OTHER, OTHER] };
+  const NEST = 14;
+
+  const style = document.createElement("style");
+  style.textContent = `
+#intro { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .45); overflow-y: auto; padding: 1rem; box-sizing: border-box }
+#intro .intro-card { max-width: 420px; margin: 0 auto; background: rgba(255, 255, 255, .96); border-radius: 12px; padding: .75rem 1rem 1rem; box-shadow: 0 8px 30px rgba(0, 0, 0, .3) }
+body.intro-open { overflow: hidden }
+#game .role-bar { display: flex; align-items: center; justify-content: space-between; gap: .5rem }
+#game .role-bar p { margin: 0 }
+#game #introBtn { padding: .4rem .8rem; font-size: .9rem; background: #2a78d6; color: #fff; border: none; border-radius: 6px }
+#intro .intro-top { display: flex; justify-content: flex-end }
+#intro .intro-board { position: relative }
+#intro .intro-question { position: absolute; grid-column: 1 / -1; grid-row: 1 / -1; left: 1.4rem; right: 0; top: 1.4rem; bottom: 0; display: flex; align-items: center; justify-content: center; font-size: 6rem; font-weight: bold; color: #222; pointer-events: none }
+#intro .intro-legend { display: flex; align-items: center; justify-content: center; gap: 0; margin: 0 0 1rem }
+#intro .intro-legend b { font-weight: normal; margin-right: 1rem }
+#intro .intro-legend span { width: 2.2rem; height: 2.2rem; display: flex; align-items: center; justify-content: center; border: 1px solid #999 }
+#intro h1 { text-align: center }
+#intro p { text-align: center; line-height: 1.5 }
+#intro .intro-nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin-top: 1.5rem }
+#intro .intro-nav .prev { justify-self: start }
+#intro .intro-nav .next { justify-self: end }
+#intro .intro-dots { display: flex; gap: .5rem }
+#intro .intro-dots i { width: .6rem; height: .6rem; border-radius: 50%; border: 1px solid #555; box-sizing: border-box }
+#intro .intro-dots i.on { background: #555 }
+`;
+  document.head.appendChild(style);
+
+  function board(kind, biomass) {
+    const wrap = document.createElement("div");
+    wrap.className = "board intro-board";
+    wrap.innerHTML = `<span></span><div class="board-cols">${"ABCDE".split("").map(c => `<span>${c}</span>`).join("")}</div>` +
+      `<div class="board-rows">${[1, 2, 3, 4].map(r => `<span>${r}</span>`).join("")}</div>`;
+    const grid = document.createElement("div");
+    grid.className = "grid";
+    const dotsFor = kind === "harvesters" ? HARVESTERS : kind === "question" ? QUESTION : kind === "disturbance" ? DISTURBANCE : {};
+    for (let id = 1; id <= 20; id++) {
+      const cell = document.createElement("div");
+      cell.className = "cell" + (kind === "harvesters" && PROTECTED.includes(id) ? " protected-shared" : "");
+      cell.style.background = COLORS[biomass[id - 1] || 0];
+      if ((kind === "birds" && (biomass[id - 1] || 0) >= 2) || (kind === "disturbance" && id === NEST)) {
+        const bird = document.createElement("span");
+        bird.className = "bird-icon-plain icon-bird";
+        cell.appendChild(bird);
+      }
+      if (dotsFor[id]) {
+        const box = document.createElement("div");
+        box.className = "harvester-dots";
+        dotsFor[id].forEach(color => {
+          const dot = document.createElement("span");
+          dot.className = "harvester-small-dot" + (color === OWN ? " mine" : "");
+          dot.style.background = color;
+          box.appendChild(dot);
+        });
+        cell.appendChild(box);
+      }
+      grid.appendChild(cell);
+    }
+    wrap.appendChild(grid);
+    if (kind === "question") {
+      const q = document.createElement("div");
+      q.className = "intro-question";
+      q.textContent = "?";
+      wrap.appendChild(q);
+    }
+    return wrap;
+  }
+
+  function legend() {
+    const el = document.createElement("div");
+    el.className = "intro-legend";
+    el.innerHTML = "<b>Biomass</b>" + [3, 2, 1, 0].map(l => `<span style="background:${COLORS[l]}">${l}</span>`).join("");
+    return el;
+  }
+
+  function show(options) {
+    const pages = options.role === "Ranger" ? RANGER_PAGES : HOUSEHOLD_PAGES;
+    const n = options.harvesters;
+    let index = 0;
+    const root = document.createElement("div");
+    root.id = "intro";
+    document.body.classList.add("intro-open");
+    document.body.appendChild(root);
+    const card = document.createElement("div");
+    card.className = "intro-card";
+    root.appendChild(card);
+    root.addEventListener("click", e => { if (e.target === root) close(); });
+
+    function close() {
+      root.remove();
+      document.body.classList.remove("intro-open");
+      if (options.onClose) options.onClose();
+    }
+
+    function button(label, className, onClick) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = className;
+      b.textContent = label;
+      b.addEventListener("click", onClick);
+      return b;
+    }
+
+    function render() {
+      const page = pages[index];
+      card.innerHTML = "";
+      const top = document.createElement("div");
+      top.className = "intro-top";
+      const x = button("✕", "intro-close", close);
+      x.setAttribute("aria-label", "Close");
+      top.appendChild(x);
+      card.appendChild(top);
+      card.appendChild(board(page.board, options.biomass));
+      if (page.board === "legend") card.appendChild(legend());
+      const h = document.createElement("h1");
+      h.textContent = page.title(n);
+      card.appendChild(h);
+      page.text(n).forEach(t => { const p = document.createElement("p"); p.textContent = t; card.appendChild(p); });
+      const nav = document.createElement("div");
+      nav.className = "intro-nav";
+      const prev = button("Previous", "prev", () => { index--; render(); });
+      prev.style.visibility = index > 0 ? "visible" : "hidden";
+      const dots = document.createElement("div");
+      dots.className = "intro-dots";
+      pages.forEach((_, i) => { const d = document.createElement("i"); if (i === index) d.className = "on"; dots.appendChild(d); });
+      const next = button(index < pages.length - 1 ? "Next" : "Close", "next", () => { if (index < pages.length - 1) { index++; render(); } else close(); });
+      nav.append(prev, dots, next);
+      card.appendChild(nav);
+      root.scrollTop = 0;
+    }
+
+    render();
+    return close;
+  }
+
+  window.PlanetIntro = { show };
+})();
+
 const gameEl = document.createElement("div");
 gameEl.id = "game";
 gameEl.className = "hidden";
 gameEl.innerHTML = `
-  <p id="roleLine"></p>
+  <div class="role-bar"><p id="roleLine"></p><button type="button" id="introBtn" class="hidden">Instructions</button></div>
   <p id="instructions">Waiting for the game master to start the game.</p>
   <div class="board">
     <span></span>
@@ -37,6 +231,8 @@ const nameInput = byId("name");
 const msg = byId("msg");
 const joinTitle = byId("joinTitle");
 const roleLine = byId("roleLine");
+const introBtn = byId("introBtn");
+introBtn.addEventListener("click", () => openIntro());
 const loginEl = byId("login");
 const gridEl = byId("grid");
 const instructions = byId("instructions");
@@ -77,6 +273,7 @@ let turnEndsAt = null;
 let reconnectAttempts = 0;
 let myName = null;
 let countdownInterval = null;
+let secondSession = false;
 const harvesterPlacement = new Array(HARVESTERS).fill(null);
 const protectedZones = new Set();
 
@@ -491,6 +688,7 @@ const handlers = {
   },
   turn(m) {
     resultCard.classList.add("hidden");
+    closeIntro();
 
     currentRound = m.round;
     currentTurn = m.turn;
@@ -522,6 +720,7 @@ const handlers = {
   },
   state(m) {
     handlers.gameStarted({ payload: { role: m.role } });
+    rememberIntro(m);
     setHarvesterCount(m.harvesterCount);
     applyBiomass(m.biomass);
     applyBirds(m.birds);
@@ -550,6 +749,7 @@ const handlers = {
       } else if (m.phase === "ready" && m.round <= 1 && !m.roundResult) {
         handlers.round({ round: m.round });
         pauseTurns("Round 1", "Waiting for the game master to start the game.");
+        showIntro(m);
       } else if (m.round > 0) {
         handlers.roundEnded({ round: m.round });
       }
@@ -574,6 +774,7 @@ const handlers = {
     playerCharts.update(m);
   },
   sessionStarted(m) {
+    secondSession = true;
     try { sessionStorage.removeItem("cm.charts"); } catch (e) { }
     playerChartsEl.classList.add("hidden");
     currentRound = null;
@@ -632,6 +833,42 @@ function unlock() {
 
 const SAVED_NAME_KEY = "cm.name";
 const SAVED_AT_KEY = "cm.nameSavedAt";
+
+let closeIntroPage = null;
+let introData = null;
+
+function rememberIntro(m) {
+  if (!m.role) return;
+  if (!introData) introData = { biomass: m.biomass || [] };
+  introData.role = m.role;
+  introData.harvesters = m.harvesterCount;
+  introBtn.classList.remove("hidden");
+}
+
+function showIntro(m) {
+  rememberIntro(m);
+  if (secondSession || !m.role || closeIntroPage) return;
+  try { if (sessionStorage.getItem("cm.intro") === myName) return; } catch (e) { }
+  openIntro();
+}
+
+function openIntro() {
+  if (!introData || closeIntroPage) return;
+  closeIntroPage = PlanetIntro.show({
+    role: introData.role,
+    harvesters: introData.harvesters,
+    biomass: introData.biomass,
+    after: gameEl,
+    onClose: () => {
+      closeIntroPage = null;
+      try { sessionStorage.setItem("cm.intro", myName); } catch (e) { }
+    }
+  });
+}
+
+function closeIntro() {
+  if (closeIntroPage) closeIntroPage();
+}
 
 let playerToken = "";
 try { playerToken = localStorage.getItem("cm.playerToken") || ""; } catch (e) { }
