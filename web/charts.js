@@ -151,6 +151,7 @@ window.PlanetCharts = (() => {
   function mount(container, options) {
     setup();
     const player = !!(options && options.player);
+    const me = (options && options.focus) || ALL;
     const state = { mode: "round", focus: (options && options.focus) || ALL, data: null, view: null, count: 0 };
     container.innerHTML = `
       <div class="pc-bar">
@@ -229,7 +230,7 @@ window.PlanetCharts = (() => {
     }
 
     function fillSelect(names) {
-      const options = player ? names.filter(n => n === state.focus).concat([GLOBAL]) : [ALL, GLOBAL].concat(names);
+      const options = player ? names.filter(n => n === me).concat([GLOBAL]) : [ALL, GLOBAL].concat(names);
       if (!options.includes(state.focus)) state.focus = options[0];
       if (select.options.length !== options.length || Array.from(select.options).some((o, i) => o.value !== options[i])) {
         select.innerHTML = "";
