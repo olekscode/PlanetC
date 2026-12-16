@@ -466,13 +466,11 @@ const handlers = {
     loginEl.classList.add("hidden");
     if (!myRole) {
       show("ok", `Welcome, ${m.payload.name}! Waiting for the game to start...`);
-      changeNameBtn.classList.remove("hidden");
     }
   },
   gameStarted(m) {
     const rejoined = myRole === m.payload.role;
     myRole = m.payload.role;
-    changeNameBtn.classList.add("hidden");
     if (!rejoined) show("ok", "");
     roleLine.textContent = myName + " - " + m.payload.role;
     showGame();
@@ -660,17 +658,6 @@ connBanner.className = "hidden";
 connBanner.setAttribute("role", "status");
 document.body.prepend(connBanner);
 
-const changeNameBtn = document.createElement("button");
-changeNameBtn.type = "button";
-changeNameBtn.id = "changeNameBtn";
-changeNameBtn.className = "link-button hidden";
-changeNameBtn.textContent = "Not you? Change name";
-msg.after(changeNameBtn);
-changeNameBtn.addEventListener("click", () => {
-  leaveGame();
-  show("", "");
-});
-
 function readStorage(key) {
   try {
     const own = sessionStorage.getItem(key);
@@ -804,7 +791,6 @@ function leaveGame(keepSavedName) {
   dropSocket();
   setConnected(true);
   if (!keepSavedName) { writeStorage(SAVED_AT_KEY, null); try { sessionStorage.removeItem("cm.charts"); } catch (e) { } }
-  changeNameBtn.classList.add("hidden");
   joinTitle.classList.remove("hidden");
   loginEl.classList.remove("hidden");
   nameInput.focus();
@@ -872,6 +858,5 @@ function playedInAnotherTab(name) {
   joinTitle.classList.add("hidden");
   loginEl.classList.add("hidden");
   show("ok", "Joining as " + savedName + "...");
-  changeNameBtn.classList.remove("hidden");
   connect(savedName);
 })();
