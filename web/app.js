@@ -590,25 +590,22 @@ const handlers = {
   gameOver(m) {
     locked = true;
     if (m.session === 1) pauseTurns("Session 1 is over", "Here are your results. Session 2 will start soon.");
-    else pauseTurns("Game over", "The game is over. Thank you for playing!");
+    else pauseTurns("Game over", "Thank you for playing!");
     const families = (m.families || []).filter(f => f.name === myName);
     const roundLabels = Array.from({ length: m.rounds }, (_, i) => "R" + (i + 1));
     gridEl.parentElement.classList.add("hidden");
     resultCard.classList.add("hidden");
 
-    finalResults.replaceChildren(...(families.length ? [
-      heading("Your family"),
-      makeTable(["Family", ...roundLabels, "Total", "Stock"],
-        families.flatMap(f => [
-          { className: "family-row", cells: [f.name, ...f.gains, f.total, f.stock] },
-          ...(f.harvesters || []).map(h => ({ className: "member-row", cells: [h.name, ...h.gains, h.total, ""] }))
-        ]))] : []),
-      heading("Ranger"),
-      myRole === "Ranger"
-        ? makeTable(["Round", "Protected zones", "Newborn birds"],
-          (m.ranger || []).map(r => [r.round, r.protected.map(cellName).join(", ") || "-", r.newborns]))
-        : makeTable(["Round", "Protected zones"],
-          (m.ranger || []).map(r => [r.round, r.protected.map(cellName).join(", ") || "-"])));
+        finalResults.replaceChildren(...(myRole === "Ranger"
+      ? [heading("Ranger"),
+        makeTable(["Round", "Protected zones", "Newborn birds"],
+          (m.ranger || []).map(r => [r.round, r.protected.map(cellName).join(", ") || "-", r.newborns]))]
+      : [heading("Your family"),
+        makeTable(["Family", ...roundLabels, "Total", "Stock"],
+          families.flatMap(f => [
+            { className: "family-row", cells: [f.name, ...f.gains, f.total, f.stock] },
+            ...(f.harvesters || []).map(h => ({ className: "member-row", cells: [h.name, ...h.gains, h.total, ""] }))
+          ]))]));
     finalResults.classList.remove("hidden");
   },
   biomass(m) { applyBiomass(m.values); },
