@@ -1,13 +1,16 @@
 window.PlanetCharts = (() => {
   const SVG_NS = "http://www.w3.org/2000/svg";
   const COLOR_HARVEST = "#2a78d6";
-  const COLOR_BIRDS = "#008300";
+  const COLOR_BIRDS = "#d62728";
   const COLOR_OTHER = "#c4c3be";
   const COLOR_BIOMASS = "#4c7a1f";
   const COLOR_HARVESTED = "#d9a441";
   const FAMILY_COLORS = ["#2a78d6", "#d6552a", "#8a3ffc", "#d12771", "#009d9a", "#b28600", "#5a6872", "#ee538b"];
   const SESSION_COLORS = ["#d6552a", "#2a78d6", "#8a3ffc"];
+  const COLOR_GLOBAL = "#0b0b0b";
   const ALL = "__all__";
+  const GLOBAL = "__global__";
+  const INITIAL_BIOMASS = 30;
   const COMPARE = "compare";
   const SURFACE = "#fcfcfb";
 
@@ -92,7 +95,7 @@ window.PlanetCharts = (() => {
 
   function drawLines(holder, rounds, series, focus) {
     holder.innerHTML = "";
-    const scale = niceScale(Math.max(0, ...series.flatMap(s => s.values)));
+    const scale = niceScale(Math.max(0, ...series.flatMap(s => s.values.concat(s.start ?? []))));
     const W = 360, H = 190, m = { top: 10, right: 40, bottom: 22, left: 34 };
     const svg = el("svg", { viewBox: "0 0 " + W + " " + H, role: "img" }, holder);
     const plot = { x: m.left, y: m.top, w: W - m.left - m.right, h: H - m.top - m.bottom };
@@ -110,17 +113,18 @@ window.PlanetCharts = (() => {
       if (i % every && i !== rounds - 1) continue;
       el("text", { x: xOf(i), y: plot.y + plot.h + 15, "text-anchor": "middle" }, axis).textContent = "R" + (i + 1);
     }
-    // Missing values (null) leave a gap in the line
-    const path = values => values.map((v, i) => v == null ? "" : ((i && values[i - 1] != null) ? "L" : "M") + xOf(i) + "," + yOf(v)).join("");
+    const path = (values, start) => (start == null ? "" : "M" + plot.x + "," + yOf(start)) +
+      values.map((v, i) => v == null ? "" : (((i && values[i - 1] != null) || (!i && start != null)) ? "L" : "M") + xOf(i) + "," + yOf(v)).join("");
     const isStrong = s => focus === ALL || s.name === focus;
     const ordered = series.filter(s => !isStrong(s)).concat(series.filter(isStrong));
     ordered.forEach(s => {
       const strong = isStrong(s);
       const color = strong ? s.color : COLOR_OTHER;
-      if (s.values.filter(v => v != null).length > 1) {
-        el("path", { d: path(s.values), fill: "none", stroke: SURFACE, "stroke-width": 5, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
-        el("path", { d: path(s.values), fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+      if (s.values.filter(v => v != null).length + (s.start == null ? 0 : 1) > 1) {
+        el("path", { d: path(s.values, s.start), fill: "none", stroke: SURFACE, "stroke-width": 5, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+        el("path", { d: path(s.values, s.start), fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
       }
+      if (strong && s.start != null) el("circle", { cx: plot.x, cy: yOf(s.start), r: 4, fill: color, stroke: SURFACE, "stroke-width": 2 }, svg);
       if (strong) {
         s.values.forEach((v, i) => { if (v != null) el("circle", { cx: xOf(i), cy: yOf(v), r: 4, fill: color, stroke: SURFACE, "stroke-width": 2 }, svg); });
         const lastIndex = s.values.map(v => v != null).lastIndexOf(true);
@@ -146,6 +150,7 @@ window.PlanetCharts = (() => {
 
   function mount(container, options) {
     setup();
+    const player = !!(options && options.player);
     const state = { mode: "round", focus: (options && options.focus) || ALL, data: null, view: null, count: 0 };
     container.innerHTML = `
       <div class="pc-bar">
@@ -165,6 +170,7 @@ window.PlanetCharts = (() => {
     const cards = container.querySelectorAll(".pc-card");
     const familyLegend = container.querySelector(".pc-legend");
     const sessionBar = container.querySelector(".pc-sessions");
+    if (player && !options.birds) cards[1].classList.add("pc-hidden");
 
     function sessionsOf(data) {
       const list = (data.previous || []).filter(d => d && d.rounds && d.families && d.families.length);
@@ -177,7 +183,9 @@ window.PlanetCharts = (() => {
       return {
         gainsOf: f => Array.from({ length: rounds }, (_, i) => i < d.rounds ? ((f.gains || [])[i] || 0) : null),
         births: Array.from({ length: rounds }, (_, i) => i < d.rounds ? (rangerOf(i).newborns || 0) : null),
-        biomass: Array.from({ length: rounds }, (_, i) => rangerOf(i).biomass ?? null)
+        biomassStart: d.initialBiomass ?? INITIAL_BIOMASS,
+        biomass: Array.from({ length: rounds }, (_, i) => rangerOf(i).biomass ?? null),
+        global: Array.from({ length: rounds }, (_, i) => i < d.rounds ? d.families.reduce((sum, f) => sum + ((f.gains || [])[i] || 0), 0) : null)
       };
     }
 
@@ -198,19 +206,18 @@ window.PlanetCharts = (() => {
       const rounds = Math.max(...sessions.map(d => d.rounds));
       const pick = values => state.mode === "total" ? cumulate(values.map(v => v ?? 0)).map((v, i) => values[i] == null ? null : v) : values;
       const names = [...new Set(sessions.flatMap(d => d.families.map(f => f.name)))].sort((a, b) => a.localeCompare(b));
-      if (state.focus !== ALL && !names.includes(state.focus)) state.focus = ALL;
       fillSelect(names);
       const nameOf = (d, i) => "Session " + (d.session || i + 1);
       const colorOf = i => SESSION_COLORS[i % SESSION_COLORS.length];
       const harvest = sessions.map((d, i) => {
         const s = seriesOf(d, rounds);
-        const families = state.focus === ALL ? d.families : d.families.filter(f => f.name === state.focus);
+        const families = state.focus === ALL || state.focus === GLOBAL ? d.families : d.families.filter(f => f.name === state.focus);
         const values = Array.from({ length: rounds }, (_, r) => r < d.rounds ? families.reduce((sum, f) => sum + (s.gainsOf(f)[r] || 0), 0) : null);
         return { name: nameOf(d, i), color: colorOf(i), values: pick(values) };
       });
       familyLegend.innerHTML = sessions.map((d, i) => "<i style=\"background:" + colorOf(i) + "\"></i>" + escapeHtml(nameOf(d, i))).join("");
       const suffix = state.mode === "total" ? " (cumulative)" : " per round";
-      const who = state.focus === ALL ? "all families" : state.focus;
+      const who = state.focus === ALL || state.focus === GLOBAL ? "all families" : state.focus;
       cards[0].querySelector("figcaption").textContent = "Harvest of " + who + suffix;
       cards[1].querySelector("figcaption").textContent = "Newborn birds" + suffix;
       cards[2].querySelector("figcaption").textContent = "Biomass on the grid";
@@ -218,16 +225,18 @@ window.PlanetCharts = (() => {
       drawLines(cards[1].querySelector("div"), rounds,
         sessions.map((d, i) => ({ name: nameOf(d, i), color: colorOf(i), values: pick(seriesOf(d, rounds).births) })), ALL);
       drawLines(cards[2].querySelector("div"), rounds,
-        sessions.map((d, i) => ({ name: nameOf(d, i), color: colorOf(i), values: seriesOf(d, rounds).biomass })), ALL);
+        sessions.map((d, i) => ({ name: nameOf(d, i), color: colorOf(i), values: seriesOf(d, rounds).biomass, start: seriesOf(d, rounds).biomassStart })), ALL);
     }
 
     function fillSelect(names) {
-      const options = [ALL].concat(names);
+      const options = player ? names.filter(n => n === state.focus).concat([GLOBAL]) : [ALL, GLOBAL].concat(names);
+      if (!options.includes(state.focus)) state.focus = options[0];
       if (select.options.length !== options.length || Array.from(select.options).some((o, i) => o.value !== options[i])) {
         select.innerHTML = "";
-        options.forEach(n => select.add(new Option(n === ALL ? "All" : n, n)));
+        options.forEach(n => select.add(new Option(n === ALL ? "All" : n === GLOBAL ? "Global" : n, n)));
       }
       select.value = state.focus;
+      select.parentElement.classList.toggle("pc-hidden", options.length < 2);
     }
 
     function render() {
@@ -245,22 +254,24 @@ window.PlanetCharts = (() => {
       const afterRegen = s.biomass;
       const names = data.families.map(f => f.name).sort((a, b) => a.localeCompare(b));
       const colorOf = name => names.length > 1 ? FAMILY_COLORS[names.indexOf(name) % FAMILY_COLORS.length] : COLOR_HARVEST;
-      if (state.focus !== ALL && !names.includes(state.focus)) state.focus = ALL;
       fillSelect(names);
-      familyLegend.innerHTML = state.focus === ALL
-        ? names.map(n => "<i style=\"background:" + colorOf(n) + "\"></i>" + escapeHtml(n)).join("")
-        : "<i style=\"background:" + colorOf(state.focus) + "\"></i>" + escapeHtml(state.focus) +
-          "<i style=\"background:" + COLOR_OTHER + "\"></i>Other families";
+      const shown = player ? data.families.filter(f => f.name === state.focus) : data.families;
+      familyLegend.innerHTML = state.focus === GLOBAL
+        ? "<i style=\"background:" + COLOR_GLOBAL + "\"></i>Global"
+        : state.focus === ALL
+          ? names.map(n => "<i style=\"background:" + colorOf(n) + "\"></i>" + escapeHtml(n)).join("")
+          : "<i style=\"background:" + colorOf(state.focus) + "\"></i>" + escapeHtml(state.focus) +
+            (player ? "" : "<i style=\"background:" + COLOR_OTHER + "\"></i>Other families");
       const suffix = state.mode === "total" ? " (cumulative)" : " per round";
-      cards[0].querySelector("figcaption").textContent = "Harvest per family" + suffix;
+      cards[0].querySelector("figcaption").textContent = (state.focus === GLOBAL ? "Global harvest" : player ? "Your harvest" : "Harvest per family") + suffix;
       cards[1].querySelector("figcaption").textContent = "Newborn birds" + suffix;
       cards[2].querySelector("figcaption").textContent = "Biomass on the grid";
-      drawLines(cards[0].querySelector("div"), rounds,
-        data.families.map(f => ({ name: f.name, color: colorOf(f.name), values: pick(gainsOf(f)) })), state.focus);
+      drawLines(cards[0].querySelector("div"), rounds, state.focus === GLOBAL
+        ? [{ name: "Global", color: COLOR_GLOBAL, values: pick(s.global) }]
+        : shown.map(f => ({ name: f.name, color: colorOf(f.name), values: pick(gainsOf(f)) })), state.focus === GLOBAL ? "Global" : state.focus);
       drawLines(cards[1].querySelector("div"), rounds, [{ name: "Newborn birds", color: COLOR_BIRDS, values: pick(births) }], "Newborn birds");
-      
       drawLines(cards[2].querySelector("div"), rounds, [
-        { name: "Biomass", color: COLOR_BIOMASS, values: afterRegen }], "Biomass");
+        { name: "Biomass", color: COLOR_BIOMASS, values: afterRegen, start: s.biomassStart }], "Biomass");
     }
 
     container.querySelector(".pc-mode:not(.pc-sessions)").addEventListener("click", e => {

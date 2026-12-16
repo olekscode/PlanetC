@@ -405,7 +405,7 @@ function renderMemberTable(members, round) {
     const nameCell = addCell(row, "td", "");
     const token = document.createElement("span");
     token.className = "member-token";
-    token.style.background = myColor();
+    token.style.background = "#a9d3f5";
     token.textContent = h.name;
     nameCell.appendChild(token);
     addCell(row, "td", h.gain ?? 0, "current");
@@ -572,7 +572,7 @@ const handlers = {
     finalResults.classList.add("hidden");
     resultCard.classList.add("hidden");
     playerChartsEl.classList.remove("hidden");
-    if (!playerCharts) playerCharts = PlanetCharts.mount(playerChartsEl, { focus: myName });
+    if (!playerCharts) playerCharts = PlanetCharts.mount(playerChartsEl, { focus: myName, player: true, birds: myRole === "Ranger" });
     playerCharts.update(m);
   },
   sessionStarted(m) {
@@ -591,21 +591,24 @@ const handlers = {
     locked = true;
     if (m.session === 1) pauseTurns("Session 1 is over", "Here are your results. Session 2 will start soon.");
     else pauseTurns("Game over", "The game is over. Thank you for playing!");
-    const families = m.families || [];
+    const families = (m.families || []).filter(f => f.name === myName);
     const roundLabels = Array.from({ length: m.rounds }, (_, i) => "R" + (i + 1));
     gridEl.parentElement.classList.add("hidden");
     resultCard.classList.add("hidden");
 
-    finalResults.replaceChildren(
-      heading("Households"),
+    finalResults.replaceChildren(...(families.length ? [
+      heading("Your family"),
       makeTable(["Family", ...roundLabels, "Total", "Stock"],
         families.flatMap(f => [
           { className: "family-row", cells: [f.name, ...f.gains, f.total, f.stock] },
           ...(f.harvesters || []).map(h => ({ className: "member-row", cells: [h.name, ...h.gains, h.total, ""] }))
-        ])),
+        ]))] : []),
       heading("Ranger"),
-      makeTable(["Round", "Protected zones", "Newborn birds"],
-        (m.ranger || []).map(r => [r.round, r.protected.map(cellName).join(", ") || "-", r.newborns])));
+      myRole === "Ranger"
+        ? makeTable(["Round", "Protected zones", "Newborn birds"],
+          (m.ranger || []).map(r => [r.round, r.protected.map(cellName).join(", ") || "-", r.newborns]))
+        : makeTable(["Round", "Protected zones"],
+          (m.ranger || []).map(r => [r.round, r.protected.map(cellName).join(", ") || "-"])));
     finalResults.classList.remove("hidden");
   },
   biomass(m) { applyBiomass(m.values); },
