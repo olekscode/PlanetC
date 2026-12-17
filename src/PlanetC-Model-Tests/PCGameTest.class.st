@@ -89,3 +89,14 @@ PCGameTest >> testFailedCalculationCanBeCorrectedAndRepeated [
 		assert: (model birds count: [ :b | b state = #newborn ])
 		equals: model totalNewborns
 ]
+
+{ #category : 'tests' }
+PCGameTest >> testRoundsAreSavedByTheRecorderOfTheGame [
+	| folder |
+	folder := FileSystem memory root.
+	game recorder: (PCDataCollector new folder: folder; yourself).
+	game newGame.
+	self startGameWith: #( 'alice' ).
+	self playRound.
+	self assert: (folder / 'cell_states.csv') contents lines size equals: model cells size + 1
+]

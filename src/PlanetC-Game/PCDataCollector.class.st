@@ -1,3 +1,37 @@
+"
+I record the games of Planet C in CSV files, one file per table, with family numbers instead of player names. I am the recorder that a `PCGame` uses unless it is given another one.
+
+## Responsibility:
+
+- I give each game and each session an id, and add it to every row.
+- I save the game when it starts, and the state of the board, the harvest and the stocks after each round.
+- I append rows to the files of my folder, and write their header first.
+
+## Collaborators:
+
+- `PCGame` sends me the messages below, and catches my errors so that the game goes on.
+- `PCModel` gives me the cells, the families and the harvest of the round.
+
+## Public API and Key Messages
+
+A recorder of a game answers these messages:
+
+- `newGame` and `newSession` start a new game or a new session.
+- `saveGame` records the game when it starts.
+- `saveRound:of:` records a round that has just been calculated.
+
+Another recorder is given to a game before it starts:
+
+```
+game recorder: (PCDataCollector new folder: FileSystem memory root; yourself).
+game newGame
+```
+
+## Internal Representation
+
+- `folder`: a `FileReference` to the folder of the CSV files, by default `planetc-data` in the image folder.
+- `gameId`, `sessionId`: short random ids, as strings.
+"
 Class {
 	#name : 'PCDataCollector',
 	#superclass : 'Object',
@@ -30,8 +64,13 @@ PCDataCollector >> gameId [
 PCDataCollector >> initialize [
 	super initialize.
 	folder := (FileLocator imageDirectory / 'planetc-data') asFileReference.
+	self newGame
+]
+
+{ #category : 'instance creation' }
+PCDataCollector >> newGame [
 	gameId := UUID new asString first: 8.
-	sessionId := UUID new asString first: 8.
+	self newSession
 ]
 
 { #category : 'instance creation' }

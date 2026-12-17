@@ -83,8 +83,8 @@ PCGameTestCase >> setUp [
 	game := PCGame new.
 	game cormasModel: model.
 	game activeInitSelector: #init.
+	game recorder: (PCDataCollector new folder: FileSystem memory root; yourself).
 	game newGame.
-	(game instVarNamed: 'recorder') folder: FileSystem memory root.
 	server := game server
 ]
 
