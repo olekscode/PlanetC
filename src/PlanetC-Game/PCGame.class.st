@@ -261,6 +261,8 @@ PCGame >> move: cellIds for: aHousehold [
 	householdsWithMove add: aHousehold.
 	self broadcastHarvesters.
 	server publishState.
+	self refreshCormasUI
+
 ]
 
 { #category : 'initialization' }
@@ -341,14 +343,13 @@ PCGame >> protect: cellIds [
 { #category : 'ui' }
 PCGame >> refreshCormasUI [
 	runnerPresenter ifNil: [ ^ self ].
-	UIManager default defer: [ [
-		| spacePresenter builder |
-		runnerPresenter displayCurrentTimeStep.
-		spacePresenter := runnerPresenter instVarNamed: 'spacePresenter'.
-		spacePresenter ifNotNil: [
-			builder := spacePresenter spaceBuilder.
-			builder renderIn: builder container.
-			builder container signalUpdate ] ] on: Error do: [ :e | ] ]
+	UIManager default defer: [
+		[ runnerPresenter
+			displayCurrentTimeStep;
+			updateSelectedNotebookPage ]
+			on: Error
+			do: [ :e | Transcript showCr: 'Cormas view not updated: ' , e messageText ] ]
+
 ]
 
 { #category : 'game flow' }
