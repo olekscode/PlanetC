@@ -38,10 +38,20 @@ PCHousehold >> leaveHarvesters [
 ]
 
 { #category : 'moving' }
-PCHousehold >> moveHarvestersTo: cellsArray [
-	harvesters do: [ :harvester | harvester leave ].
-	1 to: (cellsArray size min: harvesters size) do: [ :i |
-		(harvesters at: i) moveTo: (self cormasModel cells at: (cellsArray at: i)) ]
+PCHousehold >> moveHarvestersTo: cellIds [
+	"An id of 0 means that the harvester is not placed.
+	Harvesters on a cell are served in order of arrival."
+
+	| cells |
+	cells := self cormasModel cells.
+	harvesters withIndexDo: [ :harvester :index |
+		| cellId |
+		cellId := cellIds at: index ifAbsent: [ 0 ].
+		cellId = 0
+			ifTrue: [ harvester leave ]
+			ifFalse: [
+				harvester cell == (cells at: cellId) ifFalse: [
+					harvester moveTo: (cells at: cellId) ] ] ]
 ]
 
 { #category : 'initialization' }

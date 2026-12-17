@@ -658,7 +658,7 @@ function renderMoves(households) {
     save.textContent = "Save";
     save.addEventListener("click", () => {
       send({ type: "gmMove", household: h.index,
-            harvesterCells: selects.filter(s => s.value !== "").map(s => Number(s.value)) });
+            harvesterCells: selects.map(s => Number(s.value)) });
     });
     row.appendChild(save);
     movesList.appendChild(row);
@@ -832,7 +832,7 @@ const handlers = {
     game.waiting = false;
     renderRound();
     setPhaseText(String(m.result || "").startsWith("Error")
-      ? m.result + " (see the Transcript in Pharo)"
+      ? "This step could not be completed. Try again, or correct the moves first. " + m.result
       : "A turn is already running, or the game has not started.");
   },
   gmFinish(m) {

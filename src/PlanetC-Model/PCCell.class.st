@@ -62,6 +62,7 @@ PCCell >> biomassToApply [
 { #category : 'harvest' }
 PCCell >> collectHarvest [
 	| harvesters |
+	biomassToApply := -1.
 	harvesters := self occupantsOfClass: PCHarvester.
 	harvesters isEmpty ifTrue: [ ^ self ].
 	self isEmpty ifTrue: [ ^ self ].

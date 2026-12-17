@@ -184,7 +184,11 @@ PCGameServer >> handleGameMasterRequest: aDictionary from: aClient [
 
 	type = 'gmProceed' ifTrue: [
 		seconds := (((aDictionary at: 'seconds' ifAbsent: [ 60 ]) asInteger) max: 5) min: 3600.
-		^ answer value: (game proceed: seconds) ].
+		^ answer value: ([ game proceed: seconds ]
+			on: Error
+			do: [ :e |
+				self log: 'Step failed: ' , e description.
+				'Error: ' , e description ]) ].
 
 	type = 'gmAssignRole' ifTrue: [
 		^ answer value: (self

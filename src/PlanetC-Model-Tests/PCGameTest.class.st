@@ -1,0 +1,91 @@
+"
+I test the steps of a game of Planet C that a game master controls.
+
+## Responsibility:
+
+- I check that a game goes on when something fails.
+- I check the corrections that a game master makes to the moves of the families.
+
+## Collaborators:
+
+- `PCGame` is the game that I test.
+- `PCGameServer` receives the messages of the game master.
+
+## Public API and Key Messages
+
+My tests need no web server:
+
+```
+PCGameTest suite run
+```
+"
+Class {
+	#name : 'PCGameTest',
+	#superclass : 'PCGameTestCase',
+	#category : 'PlanetC-Model-Tests',
+	#package : 'PlanetC-Model-Tests'
+}
+
+{ #category : 'tests' }
+PCGameTest >> connectGameMaster [
+
+	| ws |
+	ws := CMFakeWebSocket new.
+	ws receive: {
+			('type' -> 'bonjour').
+			('name' -> '[GM]').
+			('gameMaster' -> true) } asDictionary.
+	ws receive: { ('type' -> 'gmLogin') } asDictionary.
+	server handleWebSocket: ws.
+	^ ws
+]
+
+{ #category : 'tests' }
+PCGameTest >> testCorrectionKeepsThePlaceOfTheHarvestersThatStay [
+	| cells contested alice |
+	self startGameWith: #( 'alice' 'bob' ).
+	self proceedTo: 'householdsDone'.
+	cells := model cells.
+	contested := cells detect: [ :c | c biomassLevel = 2 ].
+	alice := self householdOf: 'alice'.
+	game changeMove: { 1. (cells indexOf: contested). 4 } ofHousehold: 1.
+	game changeMove: { (cells indexOf: contested) } ofHousehold: 2.
+
+	game changeMove: { 0. (cells indexOf: contested). 5 } ofHousehold: 1.
+
+	self assert: (contested occupantsOfClass: PCHarvester) first household equals: alice.
+	self assert: alice harvesters third cell equals: (cells at: 5).
+	self deny: alice harvesters first isSituated
+]
+
+{ #category : 'tests' }
+PCGameTest >> testFailedCalculationCanBeCorrectedAndRepeated [
+	| gameMaster contested id last neighbours result |
+	self startGameWith: #( 'alice' 'bob' ).
+	gameMaster := self connectGameMaster.
+	self proceedTo: 'householdsDone'.
+	contested := model cells detect: [ :c | c biomassLevel = 3 ].
+	id := model cells indexOf: contested.
+	game changeMove: { id } ofHousehold: 1.
+	game changeMove: { id } ofHousehold: 2.
+
+	"A cell without neighbours makes the calculation fail"
+	last := model cells last.
+	neighbours := last neighbourhoodWithNils.
+	last neighbourhoodWithNils: #(  ).
+	server
+		handleData: { 'type' -> 'gmProceed'. 'seconds' -> 5 } asDictionary
+		forClient: (self clientNamed: '[GM]').
+	result := (gameMaster messageOfType: 'gmProceed') at: 'result'.
+	self assert: (result beginsWith: 'Error').
+	self assert: game phase equals: 'householdsDone'.
+
+	last neighbourhoodWithNils: neighbours.
+	game changeMove: #(  ) ofHousehold: 2.
+	self proceedTo: 'ready'.
+	self assert: (model households collect: [ :h | h gains asArray ]) asArray equals: #( #( 2 ) #( 0 ) ).
+	self assert: contested biomassAfterHarvest equals: 3.
+	self
+		assert: (model birds count: [ :b | b state = #newborn ])
+		equals: model totalNewborns
+]

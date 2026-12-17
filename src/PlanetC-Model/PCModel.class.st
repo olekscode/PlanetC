@@ -24,10 +24,12 @@ PCModel class >> prefix [
 
 { #category : 'as yet unclassified' }
 PCModel >> applyActions [
+	"Newborns left by a failed attempt"
+	(self birds select: [ :bird | bird state = #newborn ]) do: [ :bird | self removeEntity: bird ].
 	self households do: [ :h | h resetHarvest ].
 	self cells do: [ :cell | cell collectHarvest ].
-	self cells do: [ :cell | cell updateNonHarvestTime ].
 	self cells do: [ :cell | cell updateNewbornBirds ].
+	self cells do: [ :cell | cell updateNonHarvestTime ].
 	currentStep := currentStep + 1
 ]
 
