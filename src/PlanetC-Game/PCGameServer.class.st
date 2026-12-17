@@ -95,6 +95,14 @@ PCGameServer >> capacityOf: aRole [
 		ifFalse: [20]
 ]
 
+{ #category : 'testing' }
+PCGameServer >> client: newClient canReplace: oldClient [
+	"Once the game has started, a player can continue on any device."
+
+	^ (super client: newClient canReplace: oldClient)
+		or: [ game isInLobby not and: [ self players includes: oldClient ] ]
+]
+
 { #category : 'accessing' }
 PCGameServer >> game [
 

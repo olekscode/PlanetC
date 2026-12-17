@@ -818,8 +818,11 @@ const handlers = {
     show("error", "This name is already used by a connected player. Choose another name.");
   },
   replaced() {
-    leaveGame(true);
-    show("error", "This name was opened in another tab or window. Reload this page to play here.");
+    leaveGame();
+    if (closeIntroPage) closeIntroPage();
+    gameEl.classList.add("hidden");
+    show("error", "You continued on another device. To play here instead, enter your name again.");
+    clearTimeout(msgTimer);
   },
   error(m) { show("error", "Error: " + reasonOf(m)); }
 };
@@ -1021,13 +1024,14 @@ window.addEventListener("pageshow", (e) => { if (e.persisted) checkConnection();
 window.addEventListener("online", checkConnection);
 window.addEventListener("focus", checkConnection);
 
-function leaveGame(keepSavedName) {
+function leaveGame() {
   myName = null;
   lastAction = null;
   clearTimeout(reconnectTimer);
   dropSocket();
   setConnected(true);
-  if (!keepSavedName) { writeStorage(SAVED_AT_KEY, null); try { sessionStorage.removeItem("cm.charts"); } catch (e) { } }
+  writeStorage(SAVED_AT_KEY, null);
+  try { sessionStorage.removeItem("cm.charts"); } catch (e) { }
   joinTitle.classList.remove("hidden");
   loginEl.classList.remove("hidden");
   nameInput.focus();

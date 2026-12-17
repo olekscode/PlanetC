@@ -5,9 +5,41 @@ Class {
 	#package : 'PlanetC-Model-Tests'
 }
 
+{ #category : 'running' }
+PCReconnectionTest >> connect: aName from: aDevice [
+	| ws |
+	ws := CMFakeWebSocket new.
+	ws receive: { 'type' -> 'bonjour'. 'name' -> aName. 'token' -> aDevice. 'gameMaster' -> (aName = '[GM]') } asDictionary.
+	server handleWebSocket: ws.
+	"A fake socket closes once its messages are read"
+	ws instVarNamed: 'connected' put: true.
+	^ ws
+]
+
 { #category : 'as yet unclassified' }
 PCReconnectionTest >> stateOf: aFakeWebSocket [
 	^ (aFakeWebSocket messages select: [ :each | (each at: 'type' ifAbsent: [ '' ]) = 'state' ]) last
+]
+
+{ #category : 'tests' }
+PCReconnectionTest >> testNameInUseIsRefusedInTheLobby [
+	| first second |
+	first := self connect: 'alice' from: 'phone 1'.
+	second := self connect: 'alice' from: 'phone 2'.
+	self assert: second types equals: #( 'rejected' ).
+	self assert: first isConnected
+]
+
+{ #category : 'tests' }
+PCReconnectionTest >> testNewestPhoneContinuesTheGame [
+	| first second |
+	self startGameWith: #( 'alice' 'bob' ).
+	first := self connect: 'alice' from: 'phone 1'.
+	second := self connect: 'alice' from: 'phone 2'.
+	self assert: first types last equals: 'replaced'.
+	self deny: first isConnected.
+	self assert: second types first equals: 'registered'.
+	self assert: ((self stateOf: second) at: 'role') equals: 'Household'
 ]
 
 { #category : 'tests' }
