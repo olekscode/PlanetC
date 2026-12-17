@@ -1,0 +1,106 @@
+"
+I check that a `PCDatabaseRecorder` saves the rounds of a game played through `PCGame` in PostgreSQL.
+
+I need a PostgreSQL 17 database named `planetc_test` on port 55432 of this computer, with user and password `planetc`. I delete all its tables before each test. For example, with Docker:
+
+```
+docker run -d --name planetc-test-db -p 55432:5432 -e POSTGRES_USER=planetc -e POSTGRES_PASSWORD=planetc -e POSTGRES_DB=planetc_test postgres:17
+```
+"
+Class {
+	#name : 'PCDatabaseRecorderTest',
+	#superclass : 'PCGameTestCase',
+	#instVars : [
+		'database',
+		'recorder'
+	],
+	#category : 'PlanetC-Online-Tests',
+	#package : 'PlanetC-Online-Tests'
+}
+
+{ #category : 'accessing' }
+PCDatabaseRecorderTest >> rows: sql [
+
+	^ (database query: sql) data
+]
+
+{ #category : 'running' }
+PCDatabaseRecorderTest >> setUp [
+
+	| gameId |
+	super setUp.
+	database := PCDatabase url:
+		            'psql://planetc:planetc@localhost:55432/planetc_test'.
+	database execute: 'DROP SCHEMA public CASCADE; CREATE SCHEMA public'.
+	database createSchema.
+	gameId := (database query:
+		           'INSERT INTO game_masters (login, password_hash) VALUES (''gm'', ''x'');
+		INSERT INTO releases (name, planetc, cormas, game_server, pharo, vm) VALUES (''test'', '''', '''', '''', '''', '''');
+		INSERT INTO games (release_id, game_master_id, organisation, description, business_type, game_type, status)
+			VALUES (1, 1, '''', '''', '''', '''', ''started'') RETURNING id')
+		          firstFieldOfFirstRecord.
+	recorder := PCDatabaseRecorder new
+		            database: database;
+		            gameId: gameId;
+		            yourself.
+	game recorder: recorder.
+	game newGame
+]
+
+{ #category : 'running' }
+PCDatabaseRecorderTest >> tearDown [
+
+	database close.
+	super tearDown
+]
+
+{ #category : 'tests' }
+PCDatabaseRecorderTest >> testHarvestersMovedByTheGameMasterAreMarked [
+	| alice |
+	self startGameWith: #( 'alice' ).
+	self proceedTo: 'householdsDone'.
+	alice := self householdOf: 'alice'.
+	game move: #( 1 4 ) for: alice.
+	game changeMove: #( 1 5 ) ofHousehold: 1.
+	self proceedTo: 'ready'.
+
+	self
+		assert: (self rows: 'SELECT number, cell, moved_by_game_master FROM harvesters WHERE cell IS NOT NULL ORDER BY number')
+		equals: #( #( 1 1 false ) #( 2 5 true ) )
+]
+
+{ #category : 'tests' }
+PCDatabaseRecorderTest >> testPlayedRoundsAreSavedOnce [
+	| lastRound |
+	self startGameWith: #( 'alice' 'bob' ).
+	self
+		playRound;
+		proceedTo: 'regenerated';
+		proceedTo: 'rangerDone';
+		playRound.
+	recorder saveRound: 2 of: game.
+
+	self
+		assert: (self rows: 'SELECT name, role, family FROM players ORDER BY name')
+		equals: #( #( 'alice' 'family' 1 ) #( 'bob' 'family' 2 ) #( 'rita' 'park manager' nil ) ).
+	self
+		assert: (self rows: 'SELECT session, number, started_at < ended_at FROM rounds ORDER BY number')
+		equals: #( #( 1 1 true ) #( 1 2 true ) ).
+	self
+		assert: (self rows: 'SELECT r.number, t.set_for FROM timers t JOIN rounds r ON r.id = t.round_id ORDER BY r.number, t.set_at')
+		equals: #( #( 1 'families' ) #( 2 'park manager' ) #( 2 'families' ) ).
+
+	lastRound := 'FROM rounds r JOIN players p ON p.game_id = r.game_id AND r.number = 2'.
+	self
+		assert: (self rows: 'SELECT total_harvest, final_biomass, newborns FROM rounds WHERE number = 2') first
+		equals: { model harvestedBiomass. model biomassAfterHarvest. model totalNewborns }.
+	self
+		assert: (self rows: 'SELECT count(*), sum(biomass) FROM cell_states c JOIN rounds r ON r.id = c.round_id WHERE r.number = 2') first
+		equals: { model cells size. model cells sum: #biomassLevel }.
+	self
+		assert: (self rows: 'SELECT count(*), sum(h.biomass) ' , lastRound , ' JOIN harvesters h ON h.round_id = r.id AND h.player_id = p.id') first
+		equals: { model harvesters size. model harvestedBiomass }.
+	self
+		assert: (self rows: 'SELECT p.name, s.stock ' , lastRound , ' JOIN family_stocks s ON s.round_id = r.id AND s.player_id = p.id ORDER BY p.name')
+		equals: { { 'alice'. (self householdOf: 'alice') stock }. { 'bob'. (self householdOf: 'bob') stock } }
+]

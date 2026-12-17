@@ -1,0 +1,253 @@
+"
+I record a game of Planet C online in its `PCDatabase`: its players, and each round with its timers, cells, harvesters and stocks. I am the recorder of a `PCGame` played on the server, in place of the CSV files of `PCDataCollector`.
+
+## Responsibility:
+
+- I save each round as one SQL string, so that it is stored completely or not at all, and saving it twice stores it once.
+- I remember when each turn of the round started, its timer, and which harvesters the game master moved, until the round is saved.
+- I name players by the name they joined with, and give each family its number in the game.
+
+## Collaborators:
+
+- `PCGame` sends me the messages of a recorder, listed in the comment of `PCDataCollector`.
+- `PCDatabase` runs my SQL.
+- `PCGameServer` tells me the name of the player of each family and of the park manager.
+
+## Public API and Key Messages
+
+- `database:` and `gameId:` give me the database and the id of the row of the game in `games`, which the coordinator creates.
+- `saveRound:of:` saves a round that has just been calculated, with the players not saved yet. `saveGame` saves nothing, so that each round can be saved on its own.
+
+```
+game recorder: (PCDatabaseRecorder new
+	database: (PCDatabase url: 'psql://planetc:planetc@localhost:55432/planetc_test');
+	gameId: 1;
+	yourself).
+game newGame
+```
+
+## Internal Representation
+
+- `session`: 1 or 2.
+- `timers`: the timers of the round, in the order they were set, as arrays of `'park manager'` or `'families'`, the seconds and the start time. The round starts with its first turn.
+- `movedHarvesters`: the harvesters the game master moved in this round.
+"
+Class {
+	#name : 'PCDatabaseRecorder',
+	#superclass : 'Object',
+	#instVars : [
+		'database',
+		'gameId',
+		'session',
+		'timers',
+		'movedHarvesters'
+	],
+	#category : 'PlanetC-Online',
+	#package : 'PlanetC-Online'
+}
+
+{ #category : 'sql' }
+PCDatabaseRecorder >> cellRowsOf: aModel [
+
+	^ aModel cells withIndexCollect: [ :cell :id |
+			  {
+				  id.
+				  cell biomassLevel.
+				  cell isProtected.
+				  cell nbNewBorns } ]
+]
+
+{ #category : 'accessing' }
+PCDatabaseRecorder >> database: aDatabase [
+
+	database := aDatabase
+]
+
+{ #category : 'accessing' }
+PCDatabaseRecorder >> gameId: anInteger [
+
+	gameId := anInteger
+]
+
+{ #category : 'recording' }
+PCDatabaseRecorder >> gameMasterMoved: someHarvesters [
+
+	movedHarvesters addAll: someHarvesters
+]
+
+{ #category : 'sql' }
+PCDatabaseRecorder >> harvesterRowsOf: aGame [
+
+	| cells rows |
+	cells := aGame cormasModel cells.
+	rows := OrderedCollection new.
+	aGame cormasModel households do: [ :family |
+			| name |
+			name := aGame server nameFor: family.
+			family harvesters withIndexDo: [ :harvester :h |
+					rows add: {
+							name.
+							h.
+							(harvester cell ifNotNil: [ :c | cells indexOf: c ]).
+							harvester collectedBiomass.
+							(movedHarvesters includes: harvester) } ] ].
+	^ rows
+]
+
+{ #category : 'recording' }
+PCDatabaseRecorder >> householdsTurnStarted: seconds [
+
+	timers add: {
+			'families'.
+			seconds.
+			DateAndTime now }
+]
+
+{ #category : 'initialization' }
+PCDatabaseRecorder >> initialize [
+
+	super initialize.
+	session := 1.
+	self startNewRound
+]
+
+{ #category : 'sql' }
+PCDatabaseRecorder >> insertInto: tableAndColumns select: expressions from: rows as: valueColumns [
+	"Answer an insert of rows that belong to the round just inserted, which is empty when the round was saved before"
+
+	^ 'INSERT INTO ' , tableAndColumns , ' SELECT new_round.id, ' , expressions , ' FROM new_round, (VALUES ' , (self values: rows) , ') AS ' , valueColumns
+]
+
+{ #category : 'recording' }
+PCDatabaseRecorder >> newGame [
+
+	session := 1.
+	self startNewRound
+]
+
+{ #category : 'recording' }
+PCDatabaseRecorder >> newSession [
+
+	session := session + 1.
+	self startNewRound
+]
+
+{ #category : 'sql' }
+PCDatabaseRecorder >> playersSqlOf: aGame [
+	"Insert the players that are not saved yet, with the number of each family in the game"
+
+	| server rows |
+	server := aGame server.
+	rows := aGame cormasModel households asArray withIndexCollect: [
+			        :family
+			        :f |
+			        {
+				        gameId.
+				        (server nameFor: family).
+				        'family'.
+				        f } ].
+	rows := rows
+	        ,
+		        ((server playersOf: PCRangerRole) asArray collect: [ :player |
+				         {
+					         gameId.
+					         player name.
+					         'park manager'.
+					         nil } ]).
+	^ 'INSERT INTO players (game_id, name, role, family) VALUES '
+	  , (self values: rows) , ' ON CONFLICT DO NOTHING'
+]
+
+{ #category : 'recording' }
+PCDatabaseRecorder >> rangerTurnStarted: seconds [
+
+	timers add: {
+			'park manager'.
+			seconds.
+			DateAndTime now }
+]
+
+{ #category : 'sql' }
+PCDatabaseRecorder >> roundStartedAt [
+	"The first round has no turn of the park manager, so a round starts with its first turn"
+
+	^ timers ifEmpty: [ nil ] ifNotEmpty: [ timers first last ]
+]
+
+{ #category : 'recording' }
+PCDatabaseRecorder >> saveGame [
+	"The players are saved with each round, which needs nothing saved before it"
+
+	
+]
+
+{ #category : 'recording' }
+PCDatabaseRecorder >> saveRound: round of: aGame [
+
+	| sql |
+	sql := (self playersSqlOf: aGame) , ';
+' , (self sqlForRound: round of: aGame).
+	self startNewRound.
+	database execute: sql
+]
+
+{ #category : 'sql' }
+PCDatabaseRecorder >> sqlForRound: round of: aGame [
+	"Insert the round, and its timers, cells, harvesters and stocks only if the round was not saved yet"
+
+	| model players |
+	model := aGame cormasModel.
+	players := ' JOIN players p ON p.game_id = ' , gameId printString , ' AND p.name = v.name'.
+	^ String streamContents: [ :s |
+		s
+			<< 'WITH new_round AS (INSERT INTO rounds (game_id, session, number, started_at, ended_at, total_harvest, final_biomass, newborns) VALUES ';
+			<< (self values: { { gameId. session. round. self roundStartedAt. DateAndTime now. model harvestedBiomass. model biomassAfterHarvest. model totalNewborns } });
+			<< ' ON CONFLICT DO NOTHING RETURNING id)'.
+		timers ifNotEmpty: [
+			s
+				<< ', new_timers AS (';
+				<< (self insertInto: 'timers (round_id, set_for, seconds, set_at)' select: 'v.set_for, v.seconds, v.set_at::timestamptz' from: timers as: 'v(set_for, seconds, set_at)');
+				<< ')' ].
+		s
+			<< ', new_cells AS (';
+			<< (self insertInto: 'cell_states (round_id, cell, biomass, is_protected, newborns)' select: 'v.*' from: (self cellRowsOf: model) as: 'v(cell, biomass, is_protected, newborns)');
+			<< '), new_harvesters AS (';
+			<< (self insertInto: 'harvesters (round_id, player_id, number, cell, biomass, moved_by_game_master)' select: 'p.id, v.number, v.cell::integer, v.biomass, v.moved' from: (self harvesterRowsOf: aGame) as: 'v(name, number, cell, biomass, moved)');
+			<< players;
+			<< ') ';
+			<< (self insertInto: 'family_stocks (round_id, player_id, stock)' select: 'p.id, v.stock' from: (self stockRowsOf: aGame) as: 'v(name, stock)');
+			<< players ]
+]
+
+{ #category : 'initialization' }
+PCDatabaseRecorder >> startNewRound [
+
+	timers := OrderedCollection new.
+	movedHarvesters := IdentitySet new
+]
+
+{ #category : 'sql' }
+PCDatabaseRecorder >> stockRowsOf: aGame [
+
+	^ aGame cormasModel households asArray collect: [ :family |
+			  {
+				  (aGame server nameFor: family).
+				  family stock } ]
+]
+
+{ #category : 'sql' }
+PCDatabaseRecorder >> values: rows [
+	"Answer the rows as the SQL of a VALUES list, with strings quoted and nil as NULL"
+
+	| printer |
+	printer := P3FormattedStatement new.
+	^ String streamContents: [ :s |
+			  rows
+				  do: [ :row |
+						  s nextPut: $(.
+						  row
+							  do: [ :each | each p3PrintUsing: printer on: s ]
+							  separatedBy: [ s nextPutAll: ', ' ].
+						  s nextPut: $) ]
+				  separatedBy: [ s nextPutAll: ', ' ] ]
+]

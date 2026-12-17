@@ -192,13 +192,21 @@ PCGame >> catchUp: aClient [
 
 { #category : 'accessing' }
 PCGame >> changeMove: cellIds ofHousehold: index [
-	| household |
+
+	| household cellsBefore |
 	self phase = 'householdsDone' ifFalse: [ ^ 'notReady' ].
-	household := self cormasModel households asArray at: index ifAbsent: [ ^ 'notReady' ].
+	household := self cormasModel households asArray
+		             at: index
+		             ifAbsent: [ ^ 'notReady' ].
+	cellsBefore := household harvesters collect: [ :harvester |
+		               harvester -> harvester cell ].
 	self move: cellIds for: household.
+	self saveData: [
+			recorder gameMasterMoved: (cellsBefore
+					 reject: [ :each | each key cell == each value ]
+					 thenCollect: #key) ].
 	self broadcastMoves.
 	^ 'ok'
-
 ]
 
 { #category : 'game flow' }
@@ -465,6 +473,7 @@ PCGame >> startHouseholdsTurn: aPhase [
 	householdsWithMove := Set new.
 	round := self cormasModel currentStep.
 	turnEndsAt := DateAndTime now + seconds seconds.
+	self saveData: [ recorder householdsTurnStarted: seconds ].
 	[ [ | waited |
 		server broadcast: (Dictionary new
 			at: 'type' put: 'turn';
@@ -499,6 +508,7 @@ PCGame >> startRangerTurn: aPhase [
 	seconds := turnSeconds.
 	round := self cormasModel currentStep.
 	turnEndsAt := DateAndTime now + seconds seconds.
+	self saveData: [ recorder rangerTurnStarted: seconds ].
 	self beginNextRound.
 	[ [ | waited |
 		server broadcast: (Dictionary new

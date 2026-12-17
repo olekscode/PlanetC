@@ -18,6 +18,8 @@ A recorder of a game answers these messages:
 
 - `newGame` and `newSession` start a new game or a new session.
 - `saveGame` records the game when it starts.
+- `rangerTurnStarted:` and `householdsTurnStarted:` tell when a turn starts, with its seconds.
+- `gameMasterMoved:` gives the harvesters the game master has just moved.
 - `saveRound:of:` records a round that has just been calculated.
 
 Another recorder is given to a game before it starts:
@@ -60,6 +62,20 @@ PCDataCollector >> gameId [
 	^ gameId
 ]
 
+{ #category : 'recording' }
+PCDataCollector >> gameMasterMoved: someHarvesters [
+	"The CSV files do not keep the corrections of the game master"
+
+	
+]
+
+{ #category : 'recording' }
+PCDataCollector >> householdsTurnStarted: seconds [
+	"The CSV files do not keep timers"
+
+	
+]
+
 { #category : 'initialization' }
 PCDataCollector >> initialize [
 	super initialize.
@@ -76,6 +92,13 @@ PCDataCollector >> newGame [
 { #category : 'instance creation' }
 PCDataCollector >> newSession [
 	sessionId := UUID new asString first: 8
+]
+
+{ #category : 'recording' }
+PCDataCollector >> rangerTurnStarted: seconds [
+	"The CSV files do not keep timers"
+
+	
 ]
 
 { #category : 'accessing' }
