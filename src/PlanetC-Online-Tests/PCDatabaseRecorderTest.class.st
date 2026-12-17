@@ -166,3 +166,25 @@ PCDatabaseRecorderTest >> testRoundsAreSavedInTheBackground [
 
 	self assert: roundCount value equals: 1
 ]
+
+{ #category : 'tests' }
+PCDatabaseRecorderTest >> testSavingErrorsAreShownWithoutAWindow [
+	"A headless server has a Transcript that only understands some messages"
+
+	| failingSaver old |
+	failingSaver := PCDatabaseSaver
+		                database:
+		                (PCDatabase url:
+			                 'psql://planetc:planetc@localhost:1/none')
+		                file: FileSystem memory root / 'failing.ston'.
+	failingSaver save: 'SELECT 1'.
+	old := Transcript.
+	[
+		self class environment
+			at: #Transcript
+			put: NonInteractiveTranscript stdout.
+		self
+			shouldnt: [ failingSaver savePending ]
+			raise: MessageNotUnderstood ] ensure: [
+		self class environment at: #Transcript put: old ]
+]

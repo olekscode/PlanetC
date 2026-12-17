@@ -147,7 +147,7 @@ PCGame >> broadcastResults [
 				yourself).
 			client sendMessage: results ] ]
 			on: Error
-			do: [ :e | Transcript showCr: 'Could not send results to ', client name printString, ': ', e messageText ] ]
+			do: [ :e | Transcript crShow: 'Could not send results to ', client name printString, ': ', e messageText ] ]
 ]
 
 { #category : 'game flow' }
@@ -186,7 +186,7 @@ PCGame >> catchUp: aClient [
 		or: [ aClient isConnected not ] ] ]) ifTrue: [ ^ self ].
 	[ aClient sendMessage: (self stateFor: aClient) ]
 		on: Error
-		do: [ :e | Transcript showCr: 'Could not send the state to ', aClient name printString, ': ', e messageText ]
+		do: [ :e | Transcript crShow: 'Could not send the state to ', aClient name printString, ': ', e messageText ]
 
 ]
 
@@ -361,7 +361,7 @@ PCGame >> refreshCormasUI [
 			displayCurrentTimeStep;
 			updateSelectedNotebookPage ]
 			on: Error
-			do: [ :e | Transcript showCr: 'Cormas view not updated: ' , e messageText ] ]
+			do: [ :e | Transcript crShow: 'Cormas view not updated: ' , e messageText ] ]
 
 ]
 
@@ -423,7 +423,7 @@ PCGame >> runnerPresenter: aPresenter [
 PCGame >> saveData: aBlock [
 	aBlock
 		on: Error
-		do: [ :e | Transcript showCr: 'PlanetC data not saved: ' , e messageText ]
+		do: [ :e | Transcript crShow: 'PlanetC data not saved: ' , e messageText ]
 ]
 
 { #category : 'accessing' }
@@ -498,7 +498,7 @@ PCGame >> startHouseholdsTurn: aPhase [
 			on: Error
 			do: [ :e |
 				aPhase finishTurn.
-				Transcript showCr: 'Households turn crashed: ', e messageText ] ] forkNamed: 'Households turn'
+				Transcript crShow: 'Households turn crashed: ', e messageText ] ] forkNamed: 'Households turn'
 
 ]
 
@@ -528,7 +528,7 @@ PCGame >> startRangerTurn: aPhase [
 			at: 'turn' put: 'ranger';
 			yourself) ]
 			on: Error
-			do: [ :e | Transcript showCr: 'Ranger turn crashed: ', e messageText ].
+			do: [ :e | Transcript crShow: 'Ranger turn crashed: ', e messageText ].
 	aPhase finishTurn.
 	server publishState ] forkNamed: 'Ranger turn'
 ]

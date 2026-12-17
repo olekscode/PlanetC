@@ -97,7 +97,7 @@ PCDatabaseSaver >> savePending [
 						self writeFile ] ] ]
 		on: Error
 		do: [ :e |
-				Transcript showCr: 'PlanetC data not saved yet: ' , e messageText.
+				Transcript crShow: 'PlanetC data not saved yet: ' , e messageText.
 				database close ]
 ]
 
