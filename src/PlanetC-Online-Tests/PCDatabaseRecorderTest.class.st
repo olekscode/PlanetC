@@ -81,9 +81,6 @@ PCDatabaseRecorderTest >> testPlayedRoundsAreSavedOnce [
 	recorder saveRound: 2 of: game.
 
 	self
-		assert: (self rows: 'SELECT name, role, family FROM players ORDER BY name')
-		equals: #( #( 'alice' 'family' 1 ) #( 'bob' 'family' 2 ) #( 'rita' 'park manager' nil ) ).
-	self
 		assert: (self rows: 'SELECT session, number, started_at < ended_at FROM rounds ORDER BY number')
 		equals: #( #( 1 1 true ) #( 1 2 true ) ).
 	self
@@ -103,4 +100,13 @@ PCDatabaseRecorderTest >> testPlayedRoundsAreSavedOnce [
 	self
 		assert: (self rows: 'SELECT p.name, s.stock ' , lastRound , ' JOIN family_stocks s ON s.round_id = r.id AND s.player_id = p.id ORDER BY p.name')
 		equals: { { 'alice'. (self householdOf: 'alice') stock }. { 'bob'. (self householdOf: 'bob') stock } }
+]
+
+{ #category : 'tests' }
+PCDatabaseRecorderTest >> testPlayersAreSavedWhenTheGameStarts [
+	self startGameWith: #( 'alice' 'bob' ).
+
+	self
+		assert: (self rows: 'SELECT name, role, family FROM players ORDER BY name')
+		equals: #( #( 'alice' 'family' 1 ) #( 'bob' 'family' 2 ) #( 'rita' 'park manager' nil ) )
 ]

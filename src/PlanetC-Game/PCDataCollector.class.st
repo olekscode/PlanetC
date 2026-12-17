@@ -17,7 +17,7 @@ I record the games of Planet C in CSV files, one file per table, with family num
 A recorder of a game answers these messages:
 
 - `newGame` and `newSession` start a new game or a new session.
-- `saveGame` records the game when it starts.
+- `saveGame:` records the game when it starts.
 - `rangerTurnStarted:` and `householdsTurnStarted:` tell when a turn starts, with its seconds.
 - `gameMasterMoved:` gives the harvesters the game master has just moved.
 - `saveRound:of:` records a round that has just been calculated.
@@ -130,8 +130,8 @@ PCDataCollector >> saveFamilyStocks: round of: aGame [
 		to: 'family_stocks'
 ]
 
-{ #category : 'as yet unclassified' }
-PCDataCollector >> saveGame [
+{ #category : 'recording' }
+PCDataCollector >> saveGame: aGame [
 	| now |
 	now := DateAndTime now .
 	self

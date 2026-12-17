@@ -16,7 +16,8 @@ I record a game of Planet C online in its `PCDatabase`: its players, and each ro
 ## Public API and Key Messages
 
 - `database:` and `gameId:` give me the database and the id of the row of the game in `games`, which the coordinator creates.
-- `saveRound:of:` saves a round that has just been calculated, with the players not saved yet. `saveGame` saves nothing, so that each round can be saved on its own.
+- `saveGame:` saves the players when the game starts.
+- `saveRound:of:` saves a round that has just been calculated. It saves the players again, skipping those already stored, so that each round can be saved on its own.
 
 ```
 game recorder: (PCDatabaseRecorder new
@@ -175,10 +176,9 @@ PCDatabaseRecorder >> roundStartedAt [
 ]
 
 { #category : 'recording' }
-PCDatabaseRecorder >> saveGame [
-	"The players are saved with each round, which needs nothing saved before it"
+PCDatabaseRecorder >> saveGame: aGame [
 
-	
+	database execute: (self playersSqlOf: aGame)
 ]
 
 { #category : 'recording' }

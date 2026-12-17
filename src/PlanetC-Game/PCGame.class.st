@@ -461,7 +461,7 @@ PCGame >> startGame [
 	super startGame.
 	server assignAgents.
 	self startRounds.
-	self saveData: [ recorder saveGame ].
+	self saveData: [ recorder saveGame: self ].
 	self broadcastState.
 
 ]
