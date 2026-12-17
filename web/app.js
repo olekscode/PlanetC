@@ -756,7 +756,7 @@ const handlers = {
     }
     if (playerChartsEl.classList.contains("hidden")) {
       let saved = null;
-      try { saved = JSON.parse(sessionStorage.getItem("cm.charts")); } catch (e) { }
+      try { saved = JSON.parse(sessionStorage.getItem(gameKey("cm.charts"))); } catch (e) { }
       if (saved) {
         const resultShown = !resultCard.classList.contains("hidden");
         handlers.charts(saved);
@@ -765,7 +765,7 @@ const handlers = {
     }
   },
   charts(m) {
-    try { sessionStorage.setItem("cm.charts", JSON.stringify(m)); } catch (e) { }
+    try { sessionStorage.setItem(gameKey("cm.charts"), JSON.stringify(m)); } catch (e) { }
     if (!window.PlanetCharts) return;
     finalResults.classList.add("hidden");
     resultCard.classList.add("hidden");
@@ -775,7 +775,7 @@ const handlers = {
   },
   sessionStarted(m) {
     secondSession = true;
-    try { sessionStorage.removeItem("cm.charts"); } catch (e) { }
+    try { sessionStorage.removeItem(gameKey("cm.charts")); } catch (e) { }
     playerChartsEl.classList.add("hidden");
     currentRound = null;
     lastAction = null;
@@ -821,8 +821,8 @@ const handlers = {
     leaveGame();
     if (closeIntroPage) closeIntroPage();
     gameEl.classList.add("hidden");
+    myRole = null;
     show("error", "You continued on another device. To play here instead, enter your name again.");
-    clearTimeout(msgTimer);
   },
   error(m) { show("error", "Error: " + reasonOf(m)); }
 };
@@ -834,8 +834,8 @@ function unlock() {
 }
 
 
-const SAVED_NAME_KEY = "cm.name";
-const SAVED_AT_KEY = "cm.nameSavedAt";
+const SAVED_NAME_KEY = gameKey("cm.name");
+const SAVED_AT_KEY = gameKey("cm.nameSavedAt");
 
 let closeIntroPage = null;
 let introData = null;
@@ -851,7 +851,7 @@ function rememberIntro(m) {
 function showIntro(m) {
   rememberIntro(m);
   if (secondSession || !m.role || closeIntroPage) return;
-  try { if (sessionStorage.getItem("cm.intro") === myName) return; } catch (e) { }
+  try { if (sessionStorage.getItem(gameKey("cm.intro")) === myName) return; } catch (e) { }
   openIntro();
 }
 
@@ -864,7 +864,7 @@ function openIntro() {
     after: gameEl,
     onClose: () => {
       closeIntroPage = null;
-      try { sessionStorage.setItem("cm.intro", myName); } catch (e) { }
+      try { sessionStorage.setItem(gameKey("cm.intro"), myName); } catch (e) { }
     }
   });
 }
@@ -872,6 +872,9 @@ function openIntro() {
 function closeIntro() {
   if (closeIntroPage) closeIntroPage();
 }
+
+// Games online share one site, so what a player does in one game is saved under its path
+function gameKey(key) { return key + location.pathname; }
 
 let playerToken = "";
 try { playerToken = localStorage.getItem("cm.playerToken") || ""; } catch (e) { }
@@ -963,8 +966,7 @@ function connect(name) {
   clearTimeout(reconnectTimer);
   dropSocket();
 
-  const proto = location.protocol === "https:" ? "wss" : "ws";
-  const socket = new WebSocket(`${proto}://${location.host}/ws`);
+  const socket = new WebSocket(new URL("ws", location.href).href.replace(/^http/, "ws"));
   ws = socket;
 
   socket.addEventListener("open", () => {
@@ -1031,7 +1033,7 @@ function leaveGame() {
   dropSocket();
   setConnected(true);
   writeStorage(SAVED_AT_KEY, null);
-  try { sessionStorage.removeItem("cm.charts"); } catch (e) { }
+  try { sessionStorage.removeItem(gameKey("cm.charts")); } catch (e) { }
   joinTitle.classList.remove("hidden");
   loginEl.classList.remove("hidden");
   nameInput.focus();

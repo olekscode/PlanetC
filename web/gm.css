@@ -147,10 +147,10 @@ body { background: #f4f4f2; min-height: 100vh }
                                background-image: radial-gradient(circle at 35% 30%, rgba(255,255,255,.5), rgba(255,255,255,0) 55%);
                                box-shadow: inset 0 0 0 1px rgba(0,0,0,.25), 0 1px 2px rgba(0,0,0,.4) }
 #gmGrid .bird-icon-plain { position: absolute; z-index: 1; top: 6%; left: 6%; width: 30%; height: 30%;
-                           background: url(/icons/bird.png) center / contain no-repeat }
+                           background: url(icons/bird.png) center / contain no-repeat }
 #gmGrid .newborns { position: absolute; z-index: 1; top: 8%; right: 6%; display: flex; gap: 2px }
 #gmGrid .poussin { width: 15cqw; height: 15cqw; min-width: 10px; min-height: 10px;
-                   background: url(/icons/poussin.png) center / contain no-repeat }
+                   background: url(icons/poussin.png) center / contain no-repeat }
 #movesPanel { margin-top: .75rem; background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: .75rem 1rem }
 #movesPanel h3 { margin: 0 0 .25rem; font-size: 1rem }
 .move-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .4rem 0; border-top: 1px solid #eee }

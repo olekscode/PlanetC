@@ -72,8 +72,8 @@ pre { background: #f6f6f6; padding: .75rem; overflow: auto; max-height: 160px }
   box-shadow: 0 0 0 1px rgba(0,0,0,.75), 0 1px 2px rgba(0,0,0,.4);
 }
 
-.icon-bird { background-image: url('/icons/bird.png'); }
-.icon-poussin { background-image: url('/icons/poussin.png'); }
+.icon-bird { background-image: url('icons/bird.png'); }
+.icon-poussin { background-image: url('icons/poussin.png'); }
 .bird-icon-plain {
   position: absolute;
   z-index: 1;

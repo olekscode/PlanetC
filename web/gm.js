@@ -20,7 +20,8 @@ const joinAddressLabel = byId("joinAddressLabel");
 const startBtn = byId("startBtn");
 const startHint = byId("startHint");
 
-const PROJECTION = location.pathname === "/projection";
+const ONLINE = location.protocol === "https:";
+const PROJECTION = location.pathname.endsWith("/projection");
 const PLAYERS_REFRESH_MS = 2000;
 let gmOrg = "";
 let gmBusiness = "";
@@ -137,6 +138,7 @@ function buildJoinUrl(address, port) {
 }
 
 function guessJoinUrl(addresses, port) {
+  if (ONLINE) return new URL("./", location.href).href;
   port = port || location.port;
   if (addresses && addresses.length > 0) {
     const address = addresses.includes(location.hostname) ? location.hostname : addresses[0];
@@ -178,7 +180,7 @@ function showJoinUrl(url) {
   joinHint.className = local ? "warning" : "";
   joinHint.textContent = local
     ? "No network address found on this laptop. Connect it to the Wi-Fi of the players, or type its address here."
-    : "Players scan the code or type the address, then enter their name and click Join. Their device must be on the same network.";
+    : "Players scan the code or type the address, then enter their name and click Join." + (ONLINE ? "" : " Their device must be on the same network.");
 }
 
 joinUrlInput.addEventListener("input", () => {
@@ -715,7 +717,7 @@ const handlers = {
     setConnection("online", "Connected");
     const url = guessJoinUrl(m.addresses, m.port);
     if (!joinUrlEdited) showJoinUrl(url);
-    showAddressChoices(m.addresses, m.port);
+    if (!ONLINE) showAddressChoices(m.addresses, m.port);
     send({ type: "gmPlayers" });
     send({ type: "gmGrid" });
     if (!PROJECTION) send({ type: "gmShowTab", tab: currentTab });
@@ -887,8 +889,7 @@ function connect() {
   accepted = false;
   setConnection("connecting", "Connecting...");
 
-  const proto = location.protocol === "https:" ? "wss" : "ws";
-  const socket = new WebSocket(proto + "://" + location.host + "/ws");
+  const socket = new WebSocket(new URL("ws", location.href).href.replace(/^http/, "ws"));
   ws = socket;
 
   socket.addEventListener("open", () => {
