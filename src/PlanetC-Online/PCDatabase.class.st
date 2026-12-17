@@ -1,5 +1,5 @@
 "
-I am the PostgreSQL database where Planet C online keeps its long-term data: game masters, releases, games, players and rounds.
+I am the PostgreSQL database where Planet C online keeps its long-term data: game masters, releases, games, players and rounds. I also check the passwords of the game masters.
 
 ## Responsibility:
 
@@ -11,12 +11,15 @@ I am the PostgreSQL database where Planet C online keeps its long-term data: gam
 
 - `P3Client` talks to PostgreSQL for me.
 - `PCDatabaseSaver` sends me the SQL of the players and rounds of a game.
+- `PCGameMaster` is what I answer when a login and password match an active account.
 
 ## Public API and Key Messages
 
 - `PCDatabase url:` creates me, from a `psql://user:password@host:port/database` URL.
 - `createSchema` creates the missing tables.
-- `execute:` runs SQL, `query:` runs SQL and answers its `P3Result`.
+- `execute:` runs SQL, `query:` runs SQL and answers its `P3Result`, and `query:with:` puts quoted values in place of `$1`, `$2`… first.
+- `saveGameMaster:password:isAdmin:` creates an account or gives it a new password.
+- `gameMasterLogin:password:` answers the `PCGameMaster` of an active account, or signals `PCLoginRefused`.
 - `close` closes my connection.
 
 ```
@@ -36,6 +39,7 @@ database close
 
 - The P3 driver repeats a query after a network error, even with `retryCount: 0`. Every insert must therefore use `ON CONFLICT DO NOTHING` on a unique key, so that saving twice does no harm.
 - No `BEGIN` and `COMMIT` in separate calls, and no prepared statements: they do not survive a reconnection.
+- Passwords are bcrypt hashes made and checked by `pgcrypto`. The hashes copied from the original platform start with `$2y$`, which `pgcrypto` only reads as `$2a$`.
 "
 Class {
 	#name : 'PCDatabase',
@@ -76,9 +80,11 @@ PCDatabase >> close [
 
 { #category : 'schema' }
 PCDatabase >> createSchema [
-	"Create the tables that do not exist yet. Every table has a unique key, so that inserts can ignore a row saved twice."
+	"Create the tables that do not exist yet. Every table has a unique key, so that inserts can ignore a row saved twice. pgcrypto checks the passwords of game masters."
 
 	self execute: '
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
 CREATE TABLE IF NOT EXISTS game_masters (
 	id serial PRIMARY KEY,
 	login text NOT NULL UNIQUE,
@@ -169,11 +175,55 @@ PCDatabase >> execute: sql [
 	self client execute: sql
 ]
 
+{ #category : 'game masters' }
+PCDatabase >> gameMasterLogin: login password: password [
+	"Answer the game master whose active account has this login and password, or signal PCLoginRefused. Hashes copied from the original platform start with $2y$, which pgcrypto reads only as $2a$, the same algorithm. The prefixes are values because the SQL of query:with: cannot hold a dollar followed by a digit."
+
+	| records |
+	records := (self
+		            query: 'SELECT login, is_admin FROM game_masters
+		WHERE login = $1 AND disabled_at IS NULL
+		AND regexp_replace(password_hash, $3, $4) = crypt($2, regexp_replace(password_hash, $3, $4))'
+		            with: {
+				            login.
+				            password.
+				            '^\$2y\$'.
+				            '$2a$' }) records.
+	records ifEmpty: [ PCLoginRefused signal: 'Wrong login or password' ].
+	^ PCGameMaster
+		  login: records first first
+		  isAdmin: records first second
+]
+
 { #category : 'executing' }
 PCDatabase >> query: sql [
 	"Answer the P3Result of the last statement of sql"
 
 	^ self client query: sql
+]
+
+{ #category : 'executing' }
+PCDatabase >> query: sql with: values [
+	"Answer the P3Result of sql, with $1, $2… replaced by the values, quoted. The values are put into the SQL string here, not sent apart in a prepared statement, which would not survive a reconnection."
+
+	^ self query: ((P3FormattedStatement new
+			    sql: sql;
+			    yourself) bind: values)
+]
+
+{ #category : 'game masters' }
+PCDatabase >> saveGameMaster: login password: password isAdmin: aBoolean [
+	"Create the account of a game master, or give it a new password and role. The password is stored as a bcrypt hash of cost 10, like those of the original platform."
+
+	self
+		query: 'INSERT INTO game_masters (login, password_hash, is_admin)
+		VALUES ($1, crypt($2, gen_salt(''bf'', 10)), $3)
+		ON CONFLICT (login) DO UPDATE
+		SET password_hash = EXCLUDED.password_hash, is_admin = EXCLUDED.is_admin, updated_at = now()'
+		with: {
+				login.
+				password.
+				aBoolean }
 ]
 
 { #category : 'accessing' }
