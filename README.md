@@ -1,6 +1,6 @@
 # PlanetC
 
-Planet C for **Cormas dev** and the generic Cormas game server `v0.2.0`. For Cormas master, use the release tag `2026-12-04`.
+Planet C for **Cormas dev** and the generic Cormas game server `v0.3.0`. For Cormas master, use the release tag `2026-12-04`.
 
 ## Install
 
@@ -17,7 +17,7 @@ Then:
 ```smalltalk
 Metacello new
 	baseline: 'CormasGameServer';
-	repository: 'github://cormas/cormas-game-server:v0.2.0';
+	repository: 'github://cormas/cormas-game-server:v0.3.0';
 	onConflict: [ :e | e useIncoming ];
 	onUpgrade: [ :e | e useIncoming ];
 	load.
