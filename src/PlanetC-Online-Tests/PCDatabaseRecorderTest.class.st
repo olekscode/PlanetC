@@ -1,5 +1,5 @@
 "
-I check that a `PCDatabaseRecorder` saves the rounds of a game played through `PCGame` in PostgreSQL.
+I check that a `PCDatabaseRecorder` saves the rounds of a game played through `PCGame` in PostgreSQL, through a `PCDatabaseSaver` that keeps them while the database is down.
 
 I need a PostgreSQL 17 database named `planetc_test` on port 55432 of this computer, with user and password `planetc`. I delete all its tables before each test. For example, with Docker:
 
@@ -12,15 +12,32 @@ Class {
 	#superclass : 'PCGameTestCase',
 	#instVars : [
 		'database',
-		'recorder'
+		'recorder',
+		'saver',
+		'file'
 	],
 	#category : 'PlanetC-Online-Tests',
 	#package : 'PlanetC-Online-Tests'
 }
 
+{ #category : 'running' }
+PCDatabaseRecorderTest >> databaseUrl [
+
+	^ 'psql://planetc:planetc@localhost:55432/planetc_test'
+]
+
+{ #category : 'running' }
+PCDatabaseRecorderTest >> newSaver [
+
+	^ PCDatabaseSaver
+		  database: (PCDatabase url: self databaseUrl)
+		  file: file
+]
+
 { #category : 'accessing' }
 PCDatabaseRecorderTest >> rows: sql [
 
+	saver savePending.
 	^ (database query: sql) data
 ]
 
@@ -29,8 +46,7 @@ PCDatabaseRecorderTest >> setUp [
 
 	| gameId |
 	super setUp.
-	database := PCDatabase url:
-		            'psql://planetc:planetc@localhost:55432/planetc_test'.
+	database := PCDatabase url: self databaseUrl.
 	database execute: 'DROP SCHEMA public CASCADE; CREATE SCHEMA public'.
 	database createSchema.
 	gameId := (database query:
@@ -39,8 +55,10 @@ PCDatabaseRecorderTest >> setUp [
 		INSERT INTO games (release_id, game_master_id, organisation, description, business_type, game_type, status)
 			VALUES (1, 1, '''', '''', '''', '''', ''started'') RETURNING id')
 		          firstFieldOfFirstRecord.
+	file := FileSystem memory root / 'pending.ston'.
+	saver := self newSaver.
 	recorder := PCDatabaseRecorder new
-		            database: database;
+		            saver: saver;
 		            gameId: gameId;
 		            yourself.
 	game recorder: recorder.
@@ -50,6 +68,7 @@ PCDatabaseRecorderTest >> setUp [
 { #category : 'running' }
 PCDatabaseRecorderTest >> tearDown [
 
+	saver stop.
 	database close.
 	super tearDown
 ]
@@ -109,4 +128,41 @@ PCDatabaseRecorderTest >> testPlayersAreSavedWhenTheGameStarts [
 	self
 		assert: (self rows: 'SELECT name, role, family FROM players ORDER BY name')
 		equals: #( #( 'alice' 'family' 1 ) #( 'bob' 'family' 2 ) #( 'rita' 'park manager' nil ) )
+]
+
+{ #category : 'tests' }
+PCDatabaseRecorderTest >> testRoundsAreKeptUntilTheDatabaseWorksAgain [
+
+	self startGameWith: #( 'alice' ).
+	database execute: 'ALTER TABLE rounds RENAME TO hidden_rounds'.
+	self playRound.
+	saver savePending.
+	database execute: 'ALTER TABLE hidden_rounds RENAME TO rounds'.
+
+	"A new saver, as after a restart of the game process, finds the round in the file"
+	saver stop.
+	saver := self newSaver.
+
+	self
+		assert: (self rows: 'SELECT session, number FROM rounds')
+		equals: #( #( 1 1 ) ).
+	self deny: file exists
+]
+
+{ #category : 'tests' }
+PCDatabaseRecorderTest >> testRoundsAreSavedInTheBackground [
+
+	| roundCount deadline |
+	self startGameWith: #( 'alice' ).
+	saver start.
+	self playRound.
+
+	roundCount := [
+		              (database query: 'SELECT count(*) FROM rounds')
+			              firstFieldOfFirstRecord ].
+	deadline := DateAndTime now + 5 seconds.
+	[ roundCount value = 1 or: [ DateAndTime now > deadline ] ]
+		whileFalse: [ 20 milliSeconds wait ].
+
+	self assert: roundCount value equals: 1
 ]

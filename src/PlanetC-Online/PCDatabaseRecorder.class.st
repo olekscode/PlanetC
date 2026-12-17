@@ -10,18 +10,23 @@ I record a game of Planet C online in its `PCDatabase`: its players, and each ro
 ## Collaborators:
 
 - `PCGame` sends me the messages of a recorder, listed in the comment of `PCDataCollector`.
-- `PCDatabase` runs my SQL.
+- `PCDatabaseSaver` saves my SQL, in its own process.
 - `PCGameServer` tells me the name of the player of each family and of the park manager.
 
 ## Public API and Key Messages
 
-- `database:` and `gameId:` give me the database and the id of the row of the game in `games`, which the coordinator creates.
+- `saver:` and `gameId:` give me the saver and the id of the row of the game in `games`, which the coordinator creates.
 - `saveGame:` saves the players when the game starts.
 - `saveRound:of:` saves a round that has just been calculated. It saves the players again, skipping those already stored, so that each round can be saved on its own.
 
 ```
+| saver |
+saver := PCDatabaseSaver
+	database: (PCDatabase url: 'psql://planetc:planetc@localhost:55432/planetc_test')
+	file: FileLocator imageDirectory / 'game-1-pending.ston'.
+saver start.
 game recorder: (PCDatabaseRecorder new
-	database: (PCDatabase url: 'psql://planetc:planetc@localhost:55432/planetc_test');
+	saver: saver;
 	gameId: 1;
 	yourself).
 game newGame
@@ -37,11 +42,11 @@ Class {
 	#name : 'PCDatabaseRecorder',
 	#superclass : 'Object',
 	#instVars : [
-		'database',
 		'gameId',
 		'session',
 		'timers',
-		'movedHarvesters'
+		'movedHarvesters',
+		'saver'
 	],
 	#category : 'PlanetC-Online',
 	#package : 'PlanetC-Online'
@@ -56,12 +61,6 @@ PCDatabaseRecorder >> cellRowsOf: aModel [
 				  cell biomassLevel.
 				  cell isProtected.
 				  cell nbNewBorns } ]
-]
-
-{ #category : 'accessing' }
-PCDatabaseRecorder >> database: aDatabase [
-
-	database := aDatabase
 ]
 
 { #category : 'accessing' }
@@ -178,7 +177,7 @@ PCDatabaseRecorder >> roundStartedAt [
 { #category : 'recording' }
 PCDatabaseRecorder >> saveGame: aGame [
 
-	database execute: (self playersSqlOf: aGame)
+	saver save: (self playersSqlOf: aGame)
 ]
 
 { #category : 'recording' }
@@ -188,7 +187,13 @@ PCDatabaseRecorder >> saveRound: round of: aGame [
 	sql := (self playersSqlOf: aGame) , ';
 ' , (self sqlForRound: round of: aGame).
 	self startNewRound.
-	database execute: sql
+	saver save: sql
+]
+
+{ #category : 'accessing' }
+PCDatabaseRecorder >> saver: aSaver [
+
+	saver := aSaver
 ]
 
 { #category : 'sql' }

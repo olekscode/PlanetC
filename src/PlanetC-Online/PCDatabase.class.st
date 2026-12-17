@@ -10,7 +10,7 @@ I am the PostgreSQL database where Planet C online keeps its long-term data: gam
 ## Collaborators:
 
 - `P3Client` talks to PostgreSQL for me.
-- `PCDatabaseRecorder` sends me the SQL of the rounds of a game.
+- `PCDatabaseSaver` sends me the SQL of the players and rounds of a game.
 
 ## Public API and Key Messages
 
