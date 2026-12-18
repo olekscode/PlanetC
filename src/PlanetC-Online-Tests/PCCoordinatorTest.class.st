@@ -118,6 +118,30 @@ PCCoordinatorTest >> tearDown [
 ]
 
 { #category : 'tests' }
+PCCoordinatorTest >> testFullTestPlaysARoundThenDeletesItsGame [
+
+	| lastRound roundBefore check |
+	lastRound := [
+		             (database query:
+			              'SELECT coalesce(pg_sequence_last_value(''rounds_id_seq''), 0)')
+			             firstFieldOfFirstRecord ].
+	roundBefore := lastRound value.
+	check := (PCFullTest
+		          of: coordinator
+		          by:
+		          (PCGameMaster login: 'oleksandr.zaitsev' isAdmin: true))
+		         run.
+	self assert: check isOk description: check explanation.
+	self assert: lastRound value > roundBefore.
+	self assertEmpty: coordinator runningGames.
+	self
+		assert: (database query:
+				 'SELECT count(*) FROM games WHERE business_type = ''Test''')
+				firstFieldOfFirstRecord
+		equals: 0
+]
+
+{ #category : 'tests' }
 PCCoordinatorTest >> testGameMasterCreatesAGameThatStartsAndIsSaved [
 
 	| code |
@@ -146,6 +170,24 @@ PCCoordinatorTest >> testLoggedInGameMasterSeesTheStatusReport [
 			            urlEncoded.
 	self assert: response code equals: 200.
 	self assert: (response contents includesSubstring: 'id="report"')
+]
+
+{ #category : 'tests' }
+PCCoordinatorTest >> testOnlyALoggedInGameMasterGetsTheEchoOfTheBrowserCheck [
+
+	| echo |
+	self
+		should: [
+			ZnWebSocket to:
+			'ws://127.0.0.1:8750/echo?token=forged.token' asZnUrl ]
+		raise: ZnWebSocketFailed.
+	echo := ZnWebSocket to: ('ws://127.0.0.1:8750/echo?token='
+		         , (self tokenOf: 'pierre.bommel' password: 'p1') urlEncoded)
+			        asZnUrl.
+	[
+		echo sendMessage: 'ping 1'.
+		self assert: echo readMessage equals: 'ping 1' ] ensure: [
+		echo close ]
 ]
 
 { #category : 'tests' }

@@ -20,6 +20,7 @@ I am the PostgreSQL database where Planet C online keeps its long-term data: gam
 - `execute:` runs SQL, `query:` runs SQL and answers its `P3Result`, and `query:with:` puts quoted values in place of `$1`, `$2`… first.
 - `saveGameMaster:password:isAdmin:` creates an account or gives it a new password.
 - `gameMasterLogin:password:` answers the `PCGameMaster` of an active account, or signals `PCLoginRefused`.
+- `roundsSavedOf:`, `deleteGame:` and `firstAdministrator` serve the full test (`PCFullTest`): only its games are ever deleted.
 - `close` closes my connection.
 
 ```
@@ -192,10 +193,41 @@ CREATE TABLE IF NOT EXISTS family_stocks (
 	PRIMARY KEY (round_id, player_id));'
 ]
 
+{ #category : 'games' }
+PCDatabase >> deleteGame: aCode [
+	"Delete a game and everything saved of it, in one transaction. Only for the game of a full test: the games of real players are kept"
+
+	| id |
+	id := (self
+		       query: 'SELECT id FROM games WHERE code = $1'
+		       with: { aCode }) firstFieldOfFirstRecord.
+	self query: ('BEGIN;
+DELETE FROM family_stocks WHERE round_id IN (SELECT id FROM rounds WHERE game_id = {1});
+DELETE FROM harvesters WHERE round_id IN (SELECT id FROM rounds WHERE game_id = {1});
+DELETE FROM cell_states WHERE round_id IN (SELECT id FROM rounds WHERE game_id = {1});
+DELETE FROM timers WHERE round_id IN (SELECT id FROM rounds WHERE game_id = {1});
+DELETE FROM rounds WHERE game_id = {1};
+DELETE FROM players WHERE game_id = {1};
+DELETE FROM games WHERE id = {1};
+COMMIT' format: { id printString })
+]
+
 { #category : 'executing' }
 PCDatabase >> execute: sql [
 
 	self client execute: sql
+]
+
+{ #category : 'game masters' }
+PCDatabase >> firstAdministrator [
+	"The administrator who made the first account, for the full test that runs after a deployment"
+
+	| logins |
+	logins := (self query:
+		           'SELECT login FROM game_masters WHERE is_admin AND disabled_at IS NULL ORDER BY id LIMIT 1')
+		          records.
+	logins ifEmpty: [ self error: 'No administrator can log in' ].
+	^ PCGameMaster login: logins first first isAdmin: true
 ]
 
 { #category : 'game masters' }
@@ -254,6 +286,15 @@ PCDatabase >> query: sql with: values [
 	^ self query: ((P3FormattedStatement new
 			    sql: sql;
 			    yourself) bind: values)
+]
+
+{ #category : 'games' }
+PCDatabase >> roundsSavedOf: aCode [
+
+	^ (self
+		   query:
+		   'SELECT count(*) FROM rounds r JOIN games g ON g.id = r.game_id WHERE g.code = $1'
+		   with: { aCode }) firstFieldOfFirstRecord
 ]
 
 { #category : 'game masters' }

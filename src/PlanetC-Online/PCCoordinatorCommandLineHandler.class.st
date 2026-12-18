@@ -5,6 +5,7 @@ I start the coordinator of Planet C online from the command line, as systemd run
 
 - I start a `PCCoordinator` with the settings of the server, read from the environment, and a `PCSystemdLauncher`.
 - I create the tables that are missing and store the release I run, so that starting a new release needs nothing else.
+- I give the same coordinator to `PCFullTestCommandLineHandler`, my subclass, which runs a full test with it.
 - I keep the image running while the coordinator serves its pages.
 
 ## Collaborators:
@@ -52,23 +53,33 @@ PCCoordinatorCommandLineHandler class >> description [
 { #category : 'activation' }
 PCCoordinatorCommandLineHandler >> activate [
 
-	| environment release settings |
+	| environment |
 	self activateHelp ifTrue: [ ^ self ].
 	environment := Smalltalk os environment.
-	release := FileLocator imageDirectory asFileReference.
 	self
-		saveRelease: release
+		saveRelease: FileLocator imageDirectory asFileReference
 		in: (environment at: 'PLANETC_DATABASE_URL').
+	self coordinator startOn:
+		(environment at: 'PLANETC_COORDINATOR_PORT') asInteger
+]
+
+{ #category : 'activation' }
+PCCoordinatorCommandLineHandler >> coordinator [
+	"The coordinator of the settings of the environment, which starts its games with systemd"
+
+	| environment settings |
+	environment := Smalltalk os environment.
 	settings := Dictionary new.
 	#( 'PLANETC_DATABASE_URL' 'PLANETC_TOKEN_SECRET'
 	   'PLANETC_BACKUPS_FOLDER' 'PLANETC_ADDRESS' ) do: [ :key |
 		settings at: key put: (environment at: key) ].
-	settings at: 'PLANETC_RELEASE' put: release basename.
-	(PCCoordinator
-		 environment: settings
-		 folder: (environment at: 'PLANETC_GAMES_FOLDER') asFileReference
-		 launcher: PCSystemdLauncher new) startOn:
-		(environment at: 'PLANETC_COORDINATOR_PORT') asInteger
+	settings
+		at: 'PLANETC_RELEASE'
+		put: FileLocator imageDirectory asFileReference basename.
+	^ PCCoordinator
+		  environment: settings
+		  folder: (environment at: 'PLANETC_GAMES_FOLDER') asFileReference
+		  launcher: PCSystemdLauncher new
 ]
 
 { #category : 'activation' }

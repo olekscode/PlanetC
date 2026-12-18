@@ -6,18 +6,20 @@ I am the game server of one game of Planet C online. I serve the same pages as `
 - I listen on the local address only, on the port the coordinator chose, and fail if it is busy rather than take another one.
 - I refuse a page that connects as the game master or the projection unless its first message holds the login token of the creator of the game or of an administrator, under `loginToken`. I read the token myself and never ask the database. The pages themselves are open to anyone: without the token they can do nothing. With the token, the newest computer takes over from an older one.
 - I know how long the game has been idle: since a page joined it or sent something other than a ping.
+- I let the game master page close the game (`gmClose`): I run what `PCGameProcess` gave me for it, in its own process.
 
 ## Collaborators:
 
 - `PCLoginToken` reads the login token.
 - `CMGameClient` gives the first message of each page (`handshake`).
-- `PCGameProcess` creates me and closes the game when I have been idle too long.
+- `PCGameProcess` creates me and closes the game when I have been idle too long, or when the game master asks.
 
 ## Public API and Key Messages
 
 - `PCOnlineGameServer tokens:creator:` creates me, with the tokens shared with the coordinator and the login of the creator of the game.
 - `startOn:` and `stop`, as for `PCGameServer`.
 - `idleTime` answers how long nobody used the game, as a `Duration`.
+- `whenAskedToCloseDo:` sets what closes the game when the game master asks.
 
 ```
 | game |
@@ -36,6 +38,7 @@ game server stop
 - `tokens`: a `PCLoginToken`.
 - `creator`: the login of the game master who created the game.
 - `lastActivity`: a `DateAndTime`.
+- `closeAction`: a block.
 "
 Class {
 	#name : 'PCOnlineGameServer',
@@ -43,7 +46,8 @@ Class {
 	#instVars : [
 		'creator',
 		'lastActivity',
-		'tokens'
+		'tokens',
+		'closeAction'
 	],
 	#category : 'PlanetC-Online',
 	#package : 'PlanetC-Online'
@@ -83,6 +87,22 @@ PCOnlineGameServer >> clientRegistered: aClient [
 	super clientRegistered: aClient
 ]
 
+{ #category : 'requests' }
+PCOnlineGameServer >> handleGameMasterRequest: aDictionary from: aClient [
+	"Also gmClose, which closes the game as a forgotten one closes. Only the game master page may send it: its login token was checked when it connected"
+
+	((aDictionary at: 'type') = 'gmClose' and: [
+		 aClient name = '[GM]' and: [ aClient role = PCGameMasterRole ] ])
+		ifTrue: [
+				aClient sendMessage: {
+						('type' -> 'gmClose').
+						('result' -> 'closing') } asDictionary.
+				^ closeAction
+					  forkAt: Processor userBackgroundPriority
+					  named: 'Planet C game closed by its game master' ].
+	^ super handleGameMasterRequest: aDictionary from: aClient
+]
+
 { #category : 'activity' }
 PCOnlineGameServer >> idleTime [
 	"How long ago a page joined the game or sent something other than a ping"
@@ -94,7 +114,8 @@ PCOnlineGameServer >> idleTime [
 PCOnlineGameServer >> initialize [
 
 	super initialize.
-	lastActivity := DateAndTime now
+	lastActivity := DateAndTime now.
+	closeAction := [ ]
 ]
 
 { #category : 'testing' }
@@ -141,4 +162,11 @@ PCOnlineGameServer >> startZincFrom: aPortNumber [
 		  bindingAddress: NetNameResolver loopBackAddress;
 		  start;
 		  yourself
+]
+
+{ #category : 'closing' }
+PCOnlineGameServer >> whenAskedToCloseDo: aBlock [
+	"Run aBlock when the game master closes the game"
+
+	closeAction := aBlock
 ]

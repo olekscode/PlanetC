@@ -3,8 +3,8 @@ I am the home page of Planet C online, where game masters log in, create a game 
 
 ## Responsibility:
 
-- I serve plain HTML forms, with nothing kept in the browser: the login, then the open games of the game master (all of them for an administrator) and the form of a new game. The login token is in the links and in a hidden field of the form. My only script is the ""Copy report"" button of the status page.
-- I show the status of the server to any logged-in game master, at `/status`.
+- I serve plain HTML forms, with nothing kept in the browser: the login, then the open games of the game master (all of them for an administrator) and the form of a new game. The login token is in the links and in a hidden field of the form. My only scripts are on the status page: the ""Copy report"" button and the check of the browser.
+- I show the status of the server to any logged-in game master, at `/status`, and run a full test when its form is sent. At `/echo` I send back the messages of the WebSocket of the browser check, for a logged-in game master.
 - I create a game: I store it in the database with a new code, choose a free port, write its settings file, start it through my launcher and wait until it answers. Then I send the game master to its page, with the token after the `#` of the address.
 - I write `games.map`, the code and port of each running game, which Apache reads as a `RewriteMap` to pass `/g/<code>/` on to the game.
 
@@ -14,7 +14,7 @@ I am the home page of Planet C online, where game masters log in, create a game 
 - `PCLoginToken` makes the token that the game master page sends to its game.
 - A launcher starts a game from its code: `PCSystemdLauncher` on the server, `PCGameLauncherMock` in tests.
 - `PCGameProcess` reads the settings file I write, and deletes it when the game closes, so that I forget it.
-- `PCServerStatus` checks the server for my status page.
+- `PCServerStatus` checks the server for my status page, and `PCFullTest` plays a test game through me.
 
 ## Public API and Key Messages
 
@@ -113,6 +113,49 @@ PCCoordinator >> backups [
 	^ backups
 ]
 
+{ #category : 'pages' }
+PCCoordinator >> browserCheckScript [
+	"Send a message every 2 seconds on the WebSocket of /echo for a minute, and tell whether every one came back"
+
+	^ '<script>
+function checkBrowser(button) {
+  const out = document.getElementById("browser");
+  const url = new URL("echo?token=" + encodeURIComponent(button.dataset.token), location.href);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  let opened = false, done = false, sent = 0, answered = 0, timer;
+  const end = (text) => {
+    if (done) return;
+    done = true;
+    clearInterval(timer);
+    ws.close();
+    button.disabled = false;
+    out.textContent = text;
+  };
+  button.disabled = true;
+  out.textContent = "Checking...";
+  const ws = new WebSocket(url);
+  ws.onopen = () => {
+    opened = true;
+    timer = setInterval(() => {
+      if (sent === 30) {
+        end(answered === sent
+          ? "✓ The connection stayed open for one minute and all " + sent + " messages came back."
+          : "✗ Only " + answered + " of " + sent + " messages came back.");
+        return;
+      }
+      sent++;
+      ws.send("ping " + sent);
+      out.textContent = "Checking... " + answered + " of " + sent + " messages came back.";
+    }, 2000);
+  };
+  ws.onmessage = () => { answered++; };
+  ws.onclose = () => end(opened
+    ? "✗ The connection closed after about " + (sent * 2) + " seconds."
+    : "✗ This browser could not open a connection to the server.");
+}
+</script>'
+]
+
 { #category : 'requests' }
 PCCoordinator >> createGame: aRequest [
 	"Create the game of the form, start it and send the game master to its page"
@@ -149,6 +192,27 @@ PCCoordinator >> createGame: aRequest [
 PCCoordinator >> database [
 
 	^ database
+]
+
+{ #category : 'requests' }
+PCCoordinator >> echo: aRequest [
+	"Open the WebSocket of the browser check of the status page, for a logged-in game master. It sends back each message, for at most two minutes, until the browser leaves"
+
+	[
+		tokens gameMasterFrom:
+			(aRequest uri queryAt: 'token' ifAbsent: [ '' ]) ]
+		on: PCLoginRefused
+		do: [
+		^ self page: (self loginForm: 'Please log in again.') status: 403 ].
+	^ (ZnWebSocketDelegate handler: [ :webSocket |
+			   | until |
+			   until := DateAndTime now + 2 minutes.
+			   [
+				   [ DateAndTime now < until ] whileTrue: [
+					   webSocket sendMessage: webSocket readMessage ].
+				   webSocket close ]
+				   on: Error
+				   do: [ ] ]) handleRequest: aRequest
 ]
 
 { #category : 'accessing' }
@@ -352,17 +416,21 @@ PCCoordinator >> setEnvironment: anEnvironment folder: aFolder launcher: aLaunch
 
 { #category : 'requests' }
 PCCoordinator >> showStatus: aRequest [
-	"Answer the status page of the server to a logged-in game master"
+	"Answer the status page of the server to a logged-in game master. Its form asks for a full test first"
 
-	[
-		tokens gameMasterFrom:
-			(aRequest uri queryAt: 'token' ifAbsent: [ '' ]) ]
-		on: PCLoginRefused
-		do: [
-		^ self page: (self loginForm: 'Please log in again.') status: 403 ].
-	^ self
-		  page: (self statusPageOf: (PCServerStatus of: self))
-		  status: 200
+	| token gameMaster status |
+	token := aRequest method = #POST
+		         ifTrue: [ aRequest entity at: 'token' ifAbsent: [ '' ] ]
+		         ifFalse: [ aRequest uri queryAt: 'token' ifAbsent: [ '' ] ].
+	gameMaster := [ tokens gameMasterFrom: token ]
+		              on: PCLoginRefused
+		              do: [
+		              ^ self
+			                page: (self loginForm: 'Please log in again.')
+			                status: 403 ].
+	status := PCServerStatus of: self.
+	aRequest method = #POST ifTrue: [ status runFullTestBy: gameMaster ].
+	^ self page: (self statusPageOf: status token: token) status: 200
 ]
 
 { #category : 'games' }
@@ -393,7 +461,7 @@ PCCoordinator >> startGameOf: aGameMaster with: fields [
 
 { #category : 'running' }
 PCCoordinator >> startOn: aPortNumber [
-	"Serve the pages of the game masters on the local address, where Apache passes the requests on. One request at a time: the database connection is shared, and two new games must not take the same port"
+	"Serve the pages of the game masters on the local address, where Apache passes the requests on. One request at a time, except the browser check: the database connection is shared, and two new games must not take the same port"
 
 	| dispatcher |
 	dispatcher := ZnDispatcherDelegate new.
@@ -407,7 +475,8 @@ PCCoordinator >> startOn: aPortNumber [
 			mutex critical: [ self createGame: request ] ];
 		map: '/status'
 		to: [ :request :response |
-			mutex critical: [ self showStatus: request ] ].
+			mutex critical: [ self showStatus: request ] ];
+		map: '/echo' to: [ :request :response | self echo: request ].
 	server := (ZnServer on: aPortNumber)
 		          bindingAddress: NetNameResolver loopBackAddress;
 		          delegate: dispatcher;
@@ -422,8 +491,8 @@ PCCoordinator >> startedAt [
 ]
 
 { #category : 'pages' }
-PCCoordinator >> statusPageOf: aStatus [
-	"The checks of the server in plain words, then the technical record with a button that copies the whole report"
+PCCoordinator >> statusPageOf: aStatus token: aToken [
+	"The checks of the server in plain words, the full test and the check of this browser, then the technical record with a button that copies the whole report"
 
 	^ String streamContents: [ :stream |
 			  stream nextPutAll: (aStatus isReady
@@ -439,9 +508,18 @@ PCCoordinator >> statusPageOf: aStatus [
 						  nextPutAll: '</b><br>';
 						  nextPutAll: each explanation asHTMLString;
 						  nextPutAll: '</li>' ].
-			  stream nextPutAll:
-				  '</ul><h2>Technical record</h2><button type="button" onclick="navigator.clipboard.writeText(document.getElementById(''report'').textContent).then(() => { this.textContent = ''Copied'' })">Copy report</button><pre id="report" class="small">'.
 			  stream
+				  nextPutAll:
+					  '</ul><form method="post" action="status"><input type="hidden" name="token" value="';
+				  nextPutAll: aToken asHTMLString;
+				  nextPutAll:
+					  '"><button type="submit">Run a full test</button></form><p class="small">Plays round 1 of a test game with pretend players, then deletes it. About 10 seconds.</p><h2>This browser</h2><button type="button" data-token="';
+				  nextPutAll: aToken asHTMLString;
+				  nextPutAll:
+					  '" onclick="checkBrowser(this)">Check this browser</button><p id="browser" class="small">Keeps a connection to the server open for one minute, as a game does. Run it on the Wi-Fi of the venue.</p>';
+				  nextPutAll: self browserCheckScript;
+				  nextPutAll:
+					  '<h2>Technical record</h2><button type="button" onclick="navigator.clipboard.writeText(document.getElementById(''report'').textContent).then(() => { this.textContent = ''Copied'' })">Copy report</button><pre id="report" class="small">';
 				  nextPutAll: aStatus report asHTMLString;
 				  nextPutAll: '</pre>' ]
 ]
@@ -451,6 +529,12 @@ PCCoordinator >> stop [
 
 	server stop.
 	database close
+]
+
+{ #category : 'accessing' }
+PCCoordinator >> tokens [
+
+	^ tokens
 ]
 
 { #category : 'games' }

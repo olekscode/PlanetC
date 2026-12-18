@@ -16,7 +16,7 @@ I tell whether the server of Planet C online is ready for a game, as a game mast
 ## Public API and Key Messages
 
 - `PCServerStatus of: aCoordinator` creates me, for one page: my checks are made once, when first asked.
-- `checks`, `isReady`, `report`. Each check also on its own: `accountsCheck`, `databaseCheck`, `roomCheck`, `backupCheck`, `certificateCheck`, `gamesCheck`.
+- `checks`, `isReady`, `report`. `runFullTestBy:` adds a full test, first. Each check also on its own: `accountsCheck`, `databaseCheck`, `roomCheck`, `backupCheck`, `certificateCheck`, `gamesCheck`.
 
 ```
 (PCServerStatus of: aCoordinator) report
@@ -364,6 +364,15 @@ PCServerStatus >> roomCheck [
 						   'Room for about '
 						   , (memory // 125 min: freePorts) printString , ' more games' ]
 				   ifNotEmpty: [ (', ' join: problems) capitalized ])
+]
+
+{ #category : 'checks' }
+PCServerStatus >> runFullTestBy: aGameMaster [
+	"Run a full test as aGameMaster, before the other checks, and show its result first"
+
+	| fullTest |
+	fullTest := (PCFullTest of: coordinator by: aGameMaster) run.
+	checks := { fullTest } , self checks
 ]
 
 { #category : 'initialization' }

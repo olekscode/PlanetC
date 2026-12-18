@@ -179,6 +179,33 @@ PCGameProcessTest >> testOnlyTheCreatorOrAnAdministratorActsAsTheGameMaster [
 				equals: each value ]
 ]
 
+{ #category : 'tests' }
+PCGameProcessTest >> testOnlyTheGameMasterClosesTheGame [
+
+	| server deadline |
+	server := process game server.
+	server handleWebSocket: (CMFakeWebSocket sayingBonjour: 'alice').
+	self connectGameMasterFrom: 'laptop'.
+	server
+		receive: { ('type' -> 'gmClose') } asDictionary
+		from: (server clients detect: [ :each | each name = 'alice' ]).
+	(Delay forMilliseconds: 200) wait.
+	self deny: closed.
+	server
+		receive: { ('type' -> 'gmClose') } asDictionary
+		from: (server clients detect: [ :each | each name = '[GM]' ]).
+	deadline := DateAndTime now + 5 seconds.
+	[ closed or: [ DateAndTime now > deadline ] ] whileFalse: [
+		(Delay forMilliseconds: 20) wait ].
+	self assert: closed.
+	self deny: settingsFile exists.
+	self
+		assert: (database query:
+				 'SELECT status FROM games WHERE id = ' , gameId printString)
+				firstFieldOfFirstRecord
+		equals: 'closed'
+]
+
 { #category : 'running' }
 PCGameProcessTest >> tokenOf: aLogin isAdmin: aBoolean [
 

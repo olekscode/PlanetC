@@ -5,7 +5,7 @@ I am one game of Planet C online, run in its own Pharo process on the server. Th
 
 - I set up a game from my settings file and the environment: its `PCOnlineGameServer`, and its `PCDatabaseRecorder` saving through a `PCDatabaseSaver`.
 - I start the game server and the saving, and I stop them.
-- I close a forgotten game: after 24 hours without activity, I stop serving it, mark it closed in the database, delete my settings file so that the coordinator forgets the game, and tell whoever started me.
+- I close a forgotten game, after 24 hours without activity, or a game whose game master asks for it: I stop serving it, mark it closed in the database, delete my settings file so that the coordinator forgets the game, and tell whoever started me.
 
 ## Collaborators:
 
@@ -18,7 +18,7 @@ I am one game of Planet C online, run in its own Pharo process on the server. Th
 
 - `PCGameProcess fromFile:environment:` creates me. The file is a STON dictionary with `gameId` (in the database), `port` and `creator` (a login). The environment, such as `Smalltalk os environment`, gives `PLANETC_DATABASE_URL` and `PLANETC_TOKEN_SECRET`.
 - `start`, `stop`.
-- `whenClosedDo:` sets what to do once I closed a forgotten game.
+- `whenClosedDo:` sets what to do once I closed the game.
 - `closeIfIdle` closes the game if it is forgotten. I check it every minute.
 
 ```
@@ -124,6 +124,7 @@ PCGameProcess >> setFile: aFile environment: anEnvironment [
 			 tokens: (PCLoginToken secret:
 					  (anEnvironment at: 'PLANETC_TOKEN_SECRET') utf8Encoded)
 			 creator: (settings at: 'creator')).
+	game server whenAskedToCloseDo: [ self close ].
 	idleLimit := 24 hours.
 	whenClosed := [ ]
 ]
