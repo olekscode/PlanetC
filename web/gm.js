@@ -765,6 +765,15 @@ const handlers = {
       if (m.phase !== "lobby") markGameRunning();
       renderRound();
     }
+    // A page that connects during a turn missed its start: take the time left from the game
+    if (running(m.phase) && m.secondsLeft != null) {
+      const left = m.secondsLeft * 1000;
+      const shown = game.startedAt ? game.durationMs - (Date.now() - game.startedAt) : -Infinity;
+      if (Math.abs(shown - left) > 2000) {
+        Object.assign(game, { startedAt: Date.now(), durationMs: left });
+        renderRound();
+      }
+    }
   },
   gmStart(m) {
     if (m.result === "started") {

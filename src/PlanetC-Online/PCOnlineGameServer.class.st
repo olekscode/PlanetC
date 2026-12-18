@@ -5,7 +5,7 @@ I am the game server of one game of Planet C online. I serve the same pages as `
 
 - I listen on the local address only, on the port the coordinator chose, and fail if it is busy rather than take another one.
 - I refuse a page that connects as the game master or the projection unless its first message holds the login token of the creator of the game or of an administrator, under `loginToken`. I read the token myself and never ask the database. The pages themselves are open to anyone: without the token they can do nothing. With the token, the newest computer takes over from an older one.
-- I know how long the game has been idle: since a page joined it or sent something other than a ping.
+- I know how long the game has been idle: since a page joined it or sent something other than a ping or the request for the list of players that the game master page sends every 2 seconds.
 - I let the game master page close the game (`gmClose`): I run what `PCGameProcess` gave me for it, in its own process.
 - I tell `PCGameProcess` when the game changed: after each message other than a ping, and after each step of the game, so that it writes the game to its file.
 
@@ -141,9 +141,10 @@ PCOnlineGameServer >> publishState [
 
 { #category : 'activity' }
 PCOnlineGameServer >> receive: aDictionary from: aClient [
-	"Pings do not count as activity: a page left open does not keep a forgotten game alive"
+	"Pings, and the list of players that the game master page asks for every 2 seconds, only read: they are not activity, so a page left open does not keep a forgotten game alive, and they change nothing to write"
 
-	(aDictionary at: 'type' ifAbsent: [ '' ]) = 'ping' ifTrue: [
+	(#( 'ping' 'gmPlayers' ) includes:
+		 (aDictionary at: 'type' ifAbsent: [ '' ])) ifTrue: [
 		^ super receive: aDictionary from: aClient ].
 	lastActivity := DateAndTime now.
 	super receive: aDictionary from: aClient.

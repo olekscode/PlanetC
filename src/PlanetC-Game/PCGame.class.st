@@ -443,6 +443,15 @@ PCGame >> saveData: aBlock [
 ]
 
 { #category : 'accessing' }
+PCGame >> secondsLeft [
+	"The seconds left in the turn that is open, or 0 between turns"
+
+	^ (self phase = 'rangerTurn' or: [ self phase = 'householdsTurn' ])
+		  ifTrue: [ (turnEndsAt - DateAndTime now) asSeconds max: 0 ]
+		  ifFalse: [ 0 ]
+]
+
+{ #category : 'accessing' }
 PCGame >> server: aGameServer [
 
 	server := aGameServer.
@@ -550,9 +559,7 @@ PCGame >> stateFor: aClient [
 		at: 'turn' put: (phase = 'rangerTurn'
 			ifTrue: [ 'ranger' ]
 			ifFalse: [ phase = 'householdsTurn' ifTrue: [ 'households' ] ifFalse: [ '' ] ]);
-		at: 'secondsLeft' put: ((phase = 'rangerTurn' or: [ phase = 'householdsTurn' ])
-			ifTrue: [ (turnEndsAt - DateAndTime now) asSeconds max: 0 ]
-			ifFalse: [ 0 ]);
+		at: 'secondsLeft' put: self secondsLeft;
 		at: 'submitted' put: (isHousehold and: [ householdsWithMove includes: household ]);
 		at: 'biomass' put: (model cells collect: #biomassLevel) asArray;
 		at: 'birds' put: (model cells collect: [ :c |

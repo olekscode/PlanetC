@@ -91,6 +91,30 @@ PCGameTest >> testFailedCalculationCanBeCorrectedAndRepeated [
 ]
 
 { #category : 'tests' }
+PCGameTest >> testGameMasterPageThatConnectsDuringATurnLearnsTheTimeLeft [
+	"Such as after a reload of the page, or after the game was started again from its file"
+
+	| ws reply |
+	self startGameWith: #( 'alice' 'bob' ).
+	self playRound.
+	self proceedTo: 'regenerated'.
+	self proceedTo: 'rangerDone'.
+	game proceed: 60.
+	self waitForPhase: 'householdsTurn'.
+	ws := CMFakeWebSocket new.
+	ws receive: {
+			('type' -> 'bonjour').
+			('name' -> '[GM]').
+			('gameMaster' -> true) } asDictionary.
+	ws receive: { ('type' -> 'gmLogin') } asDictionary.
+	ws receive: { ('type' -> 'gmPlayers') } asDictionary.
+	server handleWebSocket: ws.
+	reply := ws messageOfType: 'gmPlayers'.
+	self assert:
+		((reply at: 'secondsLeft' ifAbsent: [ 0 ]) between: 55 and: 60)
+]
+
+{ #category : 'tests' }
 PCGameTest >> testRoundsAreSavedByTheRecorderOfTheGame [
 	| folder |
 	folder := FileSystem memory root.

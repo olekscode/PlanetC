@@ -176,7 +176,8 @@ PCGameServer >> handleGameMasterRequest: aDictionary from: aClient [
 		game phase = 'lobby' ifFalse: [
 			reply
 				at: 'round' put: game cormasModel currentStep;
-				at: 'maxRounds' put: game cormasModel maxSteps ].
+				at: 'maxRounds' put: game cormasModel maxSteps;
+				at: 'secondsLeft' put: game secondsLeft ].
 		^ aClient sendMessage: reply ].
 
 	type = 'gmGrid' ifTrue: [

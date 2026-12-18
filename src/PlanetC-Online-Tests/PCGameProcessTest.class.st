@@ -217,6 +217,21 @@ PCGameProcessTest >> testGameMasterContinuesOnTheNewestComputer [
 ]
 
 { #category : 'tests' }
+PCGameProcessTest >> testGameMasterPageLeftOpenDoesNotKeepAForgottenGameAlive [
+	"The page asks for the players every 2 seconds"
+
+	process idleLimit: 200 milliSeconds.
+	self connectGameMasterFrom: 'laptop'.
+	(Delay forMilliseconds: 300) wait.
+	process game server
+		receive: { ('type' -> 'gmPlayers') } asDictionary
+		from:
+		(process game server clients detect: [ :each | each name = '[GM]' ]).
+	process closeIfIdle.
+	self assert: closed
+]
+
+{ #category : 'tests' }
 PCGameProcessTest >> testListensOnlyOnTheLocalAddressAndPortItWasGiven [
 
 	| busy addresses |
