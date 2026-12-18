@@ -368,7 +368,7 @@ PCCoordinator >> page: aBody status: aCode [
 body { font-family: system-ui, sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; color: #1d2b1f; }
 h1 { color: #2e6b34; } label { display: block; margin: .8rem 0; } input, select, button { display: block; width: 100%; padding: .5rem; margin-top: .3rem; font-size: 1rem; box-sizing: border-box; }
 button { background: #2e6b34; color: white; border: 0; border-radius: .3rem; margin-top: 1rem; cursor: pointer; }
-li { margin: .8rem 0; } pre { white-space: pre-wrap; } .error { color: #a12a2a; } .small { color: #666; font-size: .9rem; }
+li { margin: .8rem 0; } pre { white-space: pre-wrap; } .result { border: 2px solid; border-radius: .5rem; padding: 0 1rem; margin-bottom: 1.5rem; } .error { color: #a12a2a; } .small { color: #666; font-size: .9rem; }
 </style></head><body><h1>Planet C</h1>' , aBody , '</body></html>');
 		  yourself
 ]
@@ -492,9 +492,21 @@ PCCoordinator >> startedAt [
 
 { #category : 'pages' }
 PCCoordinator >> statusPageOf: aStatus token: aToken [
-	"The checks of the server in plain words, the full test and the check of this browser, then the technical record with a button that copies the whole report"
+	"The result of a full test if one was just run, the checks of the server in plain words, the forms of the full test and of the check of this browser, then the technical record with a button that copies the whole report"
 
 	^ String streamContents: [ :stream |
+			  aStatus hasFullTest ifTrue: [
+					  stream
+						  nextPutAll: (aStatus fullTest isOk
+								   ifTrue: [
+									   '<div class="result"><h2>✓ The full test passed</h2><p>' ]
+								   ifFalse: [
+									   '<div class="result error"><h2>✗ The full test failed</h2><p>' ]);
+						  nextPutAll: aStatus fullTest explanation asHTMLString;
+						  nextPutAll: '.</p><p class="small">Run at ';
+						  nextPutAll:
+							  (aStatus fullTestTime printString copyFrom: 12 to: 19);
+						  nextPutAll: '</p></div>' ].
 			  stream nextPutAll: (aStatus isReady
 					   ifTrue: [ '<h2>Everything is ready for a game</h2>' ]
 					   ifFalse: [ '<h2 class="error">There is a problem</h2>' ]).
@@ -510,7 +522,7 @@ PCCoordinator >> statusPageOf: aStatus token: aToken [
 						  nextPutAll: '</li>' ].
 			  stream
 				  nextPutAll:
-					  '</ul><form method="post" action="status"><input type="hidden" name="token" value="';
+					  '</ul><form method="post" action="status" onsubmit="const button = this.querySelector(''button''); button.disabled = true; button.textContent = ''Running the full test...''"><input type="hidden" name="token" value="';
 				  nextPutAll: aToken asHTMLString;
 				  nextPutAll:
 					  '"><button type="submit">Run a full test</button></form><p class="small">Plays round 1 of a test game with pretend players, then deletes it. About 10 seconds.</p><h2>This browser</h2><button type="button" data-token="';

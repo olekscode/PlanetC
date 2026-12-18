@@ -16,7 +16,7 @@ I tell whether the server of Planet C online is ready for a game, as a game mast
 ## Public API and Key Messages
 
 - `PCServerStatus of: aCoordinator` creates me, for one page: my checks are made once, when first asked.
-- `checks`, `isReady`, `report`. `runFullTestBy:` adds a full test, first. Each check also on its own: `accountsCheck`, `databaseCheck`, `roomCheck`, `backupCheck`, `certificateCheck`, `gamesCheck`.
+- `checks`, `isReady`, `report`. `runFullTestBy:` adds a full test, first; `hasFullTest`, `fullTest` and `fullTestTime` give its result. Each check also on its own: `accountsCheck`, `databaseCheck`, `roomCheck`, `backupCheck`, `certificateCheck`, `gamesCheck`.
 
 ```
 (PCServerStatus of: aCoordinator) report
@@ -26,6 +26,7 @@ I tell whether the server of Planet C online is ready for a game, as a game mast
 
 - `coordinator`: the `PCCoordinator` I describe.
 - `checks`: the array of `PCCheck`, once made.
+- `fullTest`, `fullTestTime`: the result of a full test and when it ran, if one was asked for.
 
 ### Implementation Points
 
@@ -39,7 +40,9 @@ Class {
 	#superclass : 'Object',
 	#instVars : [
 		'coordinator',
-		'checks'
+		'checks',
+		'fullTest',
+		'fullTestTime'
 	],
 	#category : 'PlanetC-Online',
 	#package : 'PlanetC-Online'
@@ -184,6 +187,20 @@ PCServerStatus >> databaseCheck [
 ]
 
 { #category : 'checks' }
+PCServerStatus >> fullTest [
+
+	self hasFullTest ifFalse: [ self error: 'No full test was run' ].
+	^ fullTest
+]
+
+{ #category : 'checks' }
+PCServerStatus >> fullTestTime [
+
+	self hasFullTest ifFalse: [ self error: 'No full test was run' ].
+	^ fullTestTime
+]
+
+{ #category : 'checks' }
 PCServerStatus >> gamesCheck [
 	"Every game the coordinator counts as running answers on its port"
 
@@ -219,6 +236,12 @@ PCServerStatus >> gamesOn: aStream [
 							 ifTrue: [ ', answering' ]
 							 ifFalse: [ ', NOT answering' ])
 				on: aStream ]
+]
+
+{ #category : 'checks' }
+PCServerStatus >> hasFullTest [
+
+	^ fullTest notNil
 ]
 
 { #category : 'checks' }
@@ -370,8 +393,8 @@ PCServerStatus >> roomCheck [
 PCServerStatus >> runFullTestBy: aGameMaster [
 	"Run a full test as aGameMaster, before the other checks, and show its result first"
 
-	| fullTest |
 	fullTest := (PCFullTest of: coordinator by: aGameMaster) run.
+	fullTestTime := DateAndTime now.
 	checks := { fullTest } , self checks
 ]
 
