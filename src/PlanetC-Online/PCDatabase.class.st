@@ -78,6 +78,28 @@ PCDatabase >> close [
 	client := nil
 ]
 
+{ #category : 'games' }
+PCDatabase >> createGame: aCode by: aGameMaster release: aReleaseName with: fields [
+	"Store a new open game and answer its id. fields holds the organisation, description, businessType and gameType chosen by the game master"
+
+	| records |
+	records := (self
+		            query:
+			            'INSERT INTO games (code, release_id, game_master_id, organisation, description, business_type, game_type, status)
+		SELECT $1, r.id, m.id, $4, $5, $6, $7, ''open'' FROM releases r, game_masters m
+		WHERE r.name = $2 AND m.login = $3 RETURNING id'
+		            with: {
+				            aCode.
+				            aReleaseName.
+				            aGameMaster login.
+				            (fields at: 'organisation').
+				            (fields at: 'description').
+				            (fields at: 'businessType').
+				            (fields at: 'gameType') }) records.
+	records ifEmpty: [ self error: 'Unknown release ' , aReleaseName ].
+	^ records first first
+]
+
 { #category : 'schema' }
 PCDatabase >> createSchema [
 	"Create the tables that do not exist yet. Every table has a unique key, so that inserts can ignore a row saved twice. pgcrypto checks the passwords of game masters."
@@ -107,6 +129,7 @@ CREATE TABLE IF NOT EXISTS releases (
 
 CREATE TABLE IF NOT EXISTS games (
 	id serial PRIMARY KEY,
+	code text NOT NULL UNIQUE,
 	release_id integer NOT NULL REFERENCES releases,
 	game_master_id integer NOT NULL REFERENCES game_masters,
 	organisation text NOT NULL,
@@ -193,6 +216,28 @@ PCDatabase >> gameMasterLogin: login password: password [
 	^ PCGameMaster
 		  login: records first first
 		  isAdmin: records first second
+]
+
+{ #category : 'games' }
+PCDatabase >> hasGameCode: aCode [
+
+	^ (self query: 'SELECT 1 FROM games WHERE code = $1' with: { aCode })
+		  records notEmpty
+]
+
+{ #category : 'games' }
+PCDatabase >> openGamesFor: aGameMaster [
+	"Answer the open games that a game master may continue, newest first: theirs, or all of them for an administrator. Each is an array: code, organisation, description, business type, game type, login of its creator"
+
+	^ (self
+		   query:
+			   'SELECT g.code, g.organisation, g.description, g.business_type, g.game_type, m.login
+		FROM games g JOIN game_masters m ON m.id = g.game_master_id
+		WHERE g.status = ''open'' AND ($2 OR m.login = $1)
+		ORDER BY g.created_at DESC'
+		   with: {
+				   aGameMaster login.
+				   aGameMaster isAdmin }) records
 ]
 
 { #category : 'executing' }

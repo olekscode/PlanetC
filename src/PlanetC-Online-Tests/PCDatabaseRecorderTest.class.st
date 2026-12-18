@@ -35,8 +35,8 @@ PCDatabaseRecorderTest class >> newGameIn: aDatabase [
 	^ (aDatabase query:
 		   'INSERT INTO game_masters (login, password_hash) VALUES (''gm'', ''x'');
 		INSERT INTO releases (name, planetc, cormas, game_server, pharo, vm) VALUES (''test'', '''', '''', '''', '''', '''');
-		INSERT INTO games (release_id, game_master_id, organisation, description, business_type, game_type, status)
-			VALUES (1, 1, '''', '''', '''', '''', ''started'') RETURNING id')
+		INSERT INTO games (code, release_id, game_master_id, organisation, description, business_type, game_type, status)
+			VALUES (''TEST'', 1, 1, '''', '''', '''', '''', ''started'') RETURNING id')
 		  firstFieldOfFirstRecord
 ]
 

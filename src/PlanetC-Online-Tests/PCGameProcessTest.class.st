@@ -10,7 +10,8 @@ Class {
 		'database',
 		'gameId',
 		'process',
-		'closed'
+		'closed',
+		'settingsFile'
 	],
 	#category : 'PlanetC-Online-Tests',
 	#package : 'PlanetC-Online-Tests'
@@ -33,19 +34,38 @@ PCGameProcessTest >> connect: aName token: aToken [
 ]
 
 { #category : 'running' }
+PCGameProcessTest >> connectGameMasterFrom: aDevice [
+	"Connect the creator's game master page from a device, and keep it connected"
+
+	| ws |
+	ws := CMFakeWebSocket new.
+	ws receive: {
+			('type' -> 'bonjour').
+			('name' -> '[GM]').
+			('gameMaster' -> true).
+			('token' -> aDevice).
+			('loginToken' -> (self tokenOf: 'pierre.bommel' isAdmin: false)) }
+			asDictionary.
+	ws receive: { ('type' -> 'gmLogin') } asDictionary.
+	process game server handleWebSocket: ws.
+	"A fake socket closes once its messages are read"
+	ws instVarNamed: 'connected' put: true.
+	^ ws
+]
+
+{ #category : 'running' }
 PCGameProcessTest >> newProcessOnPort: aPort [
 	"Answer the process of a game started by the coordinator"
 
-	| file |
-	file := FileSystem memory root / 'K7M2.ston'.
-	file writeStreamDo: [ :stream |
+	settingsFile := FileSystem memory root / 'K7M2.ston'.
+	settingsFile writeStreamDo: [ :stream |
 			STON
 				put: {
 						('gameId' -> gameId).
 						('port' -> aPort).
 						('creator' -> 'pierre.bommel') } asDictionary
 				onStream: stream ].
-	^ PCGameProcess fromFile: file environment: {
+	^ PCGameProcess fromFile: settingsFile environment: {
 			  ('PLANETC_DATABASE_URL' -> PCDatabaseRecorderTest databaseUrl).
 			  ('PLANETC_TOKEN_SECRET' -> 'test secret') } asDictionary
 ]
@@ -98,11 +118,22 @@ PCGameProcessTest >> testForgottenGameClosesItselfAndIsMarkedClosed [
 	process closeIfIdle.
 	self assert: closed.
 	self deny: process game server isRunning.
+	self deny: settingsFile exists.
 	self
 		assert: (database query:
 				 'SELECT status FROM games WHERE id = ' , gameId printString)
 				firstFieldOfFirstRecord
 		equals: 'closed'
+]
+
+{ #category : 'tests' }
+PCGameProcessTest >> testGameMasterContinuesOnTheNewestComputer [
+
+	| laptop other |
+	laptop := self connectGameMasterFrom: 'laptop'.
+	other := self connectGameMasterFrom: 'other computer'.
+	self assert: (other types includes: 'gmAccepted').
+	self assert: (laptop types includes: 'replaced')
 ]
 
 { #category : 'tests' }

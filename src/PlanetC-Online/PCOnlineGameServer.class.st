@@ -4,7 +4,7 @@ I am the game server of one game of Planet C online. I serve the same pages as `
 ## Responsibility:
 
 - I listen on the local address only, on the port the coordinator chose, and fail if it is busy rather than take another one.
-- I refuse a page that connects as the game master or the projection unless its first message holds the login token of the creator of the game or of an administrator, under `loginToken`. I read the token myself and never ask the database. The pages themselves are open to anyone: without the token they can do nothing.
+- I refuse a page that connects as the game master or the projection unless its first message holds the login token of the creator of the game or of an administrator, under `loginToken`. I read the token myself and never ask the database. The pages themselves are open to anyone: without the token they can do nothing. With the token, the newest computer takes over from an older one.
 - I know how long the game has been idle: since a page joined it or sent something other than a ping.
 
 ## Collaborators:
@@ -68,6 +68,14 @@ PCOnlineGameServer >> allowsGameMaster: aClient [
 	^ gameMaster isAdmin or: [ gameMaster login = creator ]
 ]
 
+{ #category : 'testing' }
+PCOnlineGameServer >> client: newClient canReplace: oldClient [
+	"The game master continues on the newest computer. Their login token was checked before"
+
+	^ (super client: newClient canReplace: oldClient) or: [
+		  self isGameMasterOrProjection: newClient ]
+]
+
 { #category : 'activity' }
 PCOnlineGameServer >> clientRegistered: aClient [
 
@@ -89,6 +97,14 @@ PCOnlineGameServer >> initialize [
 	lastActivity := DateAndTime now
 ]
 
+{ #category : 'testing' }
+PCOnlineGameServer >> isGameMasterOrProjection: aClient [
+
+	^ {
+		  '[GM]'.
+		  self projection clientName } includes: aClient name
+]
+
 { #category : 'activity' }
 PCOnlineGameServer >> receive: aDictionary from: aClient [
 	"Pings do not count as activity: a page left open does not keep a forgotten game alive"
@@ -103,9 +119,7 @@ PCOnlineGameServer >> refuses: aClient [
 	"Only the creator of the game or an administrator may connect as the game master or the projection"
 
 	^ (super refuses: aClient) or: [
-			  ({
-				   '[GM]'.
-				   self projection clientName } includes: aClient name) and: [
+			  (self isGameMasterOrProjection: aClient) and: [
 				  (self allowsGameMaster: aClient) not ] ]
 ]
 

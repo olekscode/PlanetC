@@ -53,6 +53,17 @@ if (!gmToken) {
   save(sessionStorage, "cm.gm.token", gmToken);
 }
 
+// Online, the coordinator opens this page with the login token and the identity of the game after the #.
+const fromCoordinator = new URLSearchParams(location.hash.slice(1));
+let loginToken = fromCoordinator.get("token") || load(sessionStorage, "cm.gm.login");
+if (fromCoordinator.get("token")) {
+  save(sessionStorage, "cm.gm.login", loginToken);
+  save(sessionStorage, "cm.gm.org", fromCoordinator.get("org") || "");
+  save(sessionStorage, "cm.gm.business", fromCoordinator.get("business") || "");
+  save(sessionStorage, "cm.gm.audience", fromCoordinator.get("audience") || "");
+  history.replaceState(null, "", location.pathname + location.search);
+}
+
 function showDashboard() {
   signedIn = true;
   stopped = false;
@@ -878,6 +889,7 @@ const handlers = {
   replaced() { handlers.gmReplaced(); },
   rejected() {
     stopped = true;
+    if (loginToken) return setConnection("offline", "Your login has expired. Log in again on the Planet C home page, then open the game from there.");
     if (PROJECTION) return setConnection("offline", "The projection is already open in another browser.");
     showLogin("A game master is already connected on another device or tab. Ask them to sign out or close their page, then click Continue again.");
   }
@@ -894,7 +906,7 @@ function connect() {
 
   socket.addEventListener("open", () => {
 
-    socket.send(JSON.stringify({ type: "bonjour", name: "[GM]", token: gmToken, gameMaster: true }));
+    socket.send(JSON.stringify({ type: "bonjour", name: "[GM]", token: gmToken, gameMaster: true, loginToken }));
     socket.send(JSON.stringify({ type: "gmLogin" }));
   });
 

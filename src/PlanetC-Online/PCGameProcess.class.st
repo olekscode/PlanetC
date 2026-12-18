@@ -5,7 +5,7 @@ I am one game of Planet C online, run in its own Pharo process on the server. Th
 
 - I set up a game from my settings file and the environment: its `PCOnlineGameServer`, and its `PCDatabaseRecorder` saving through a `PCDatabaseSaver`.
 - I start the game server and the saving, and I stop them.
-- I close a forgotten game: after 24 hours without activity, I stop serving it, mark it closed in the database and tell whoever started me.
+- I close a forgotten game: after 24 hours without activity, I stop serving it, mark it closed in the database, delete my settings file so that the coordinator forgets the game, and tell whoever started me.
 
 ## Collaborators:
 
@@ -54,7 +54,8 @@ Class {
 		'saver',
 		'idleLimit',
 		'watchdog',
-		'whenClosed'
+		'whenClosed',
+		'file'
 	],
 	#category : 'PlanetC-Online',
 	#package : 'PlanetC-Online'
@@ -69,11 +70,12 @@ PCGameProcess class >> fromFile: aFile environment: anEnvironment [
 
 { #category : 'running' }
 PCGameProcess >> close [
-	"End a forgotten game: stop serving it, mark it closed in the database, and stop"
+	"End a forgotten game: stop serving it, mark it closed in the database, delete its settings so that the coordinator forgets it, and stop"
 
 	game server stop.
 	recorder closeGame.
 	saver savePending.
+	file ensureDelete.
 	self stop.
 	whenClosed value
 ]
@@ -101,14 +103,15 @@ PCGameProcess >> idleLimit: aDuration [
 PCGameProcess >> setFile: aFile environment: anEnvironment [
 
 	| settings |
-	settings := STON fromString: aFile contents.
+	file := aFile.
+	settings := STON fromString: file contents.
 	port := settings at: 'port'.
 	saver := PCDatabaseSaver
 		         database:
 		         (PCDatabase url: (anEnvironment at: 'PLANETC_DATABASE_URL'))
 		         file:
-		         aFile parent
-		         / (aFile basenameWithoutExtension , '.pending.ston').
+		         file parent
+		         / (file basenameWithoutExtension , '.pending.ston').
 	recorder := PCDatabaseRecorder new
 		            saver: saver;
 		            gameId: (settings at: 'gameId');
