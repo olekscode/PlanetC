@@ -18,6 +18,7 @@ I save the SQL of one game of Planet C online in its `PCDatabase`, in my own Pha
 - `start` starts my process, `stop` ends it and closes the connection.
 - `save:` keeps a SQL string and wakes up my process to save it.
 - `savePending` saves what is pending, until the first failure.
+- `saveAllPending` waits until everything pending is saved, for a game that ends.
 
 ```
 | saver |
@@ -83,6 +84,16 @@ PCDatabaseSaver >> save: sql [
 			pending add: sql.
 			self writeFile ].
 	wakeUp signal
+]
+
+{ #category : 'saving' }
+PCDatabaseSaver >> saveAllPending [
+	"Save everything pending before the process ends, trying again every 10 seconds while the database does not answer"
+
+	[
+		self savePending.
+		mutex critical: [ pending isEmpty ] ] whileFalse: [
+		(Delay forSeconds: 10) wait ]
 ]
 
 { #category : 'saving' }

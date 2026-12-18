@@ -11,7 +11,8 @@ Class {
 		'gameId',
 		'process',
 		'closed',
-		'settingsFile'
+		'settingsFile',
+		'folder'
 	],
 	#category : 'PlanetC-Online-Tests',
 	#package : 'PlanetC-Online-Tests'
@@ -54,10 +55,33 @@ PCGameProcessTest >> connectGameMasterFrom: aDevice [
 ]
 
 { #category : 'running' }
-PCGameProcessTest >> newProcessOnPort: aPort [
-	"Answer the process of a game started by the coordinator"
+PCGameProcessTest >> join: aName [
+	"Connect a phone as aName, keep it connected, and answer its client"
 
-	settingsFile := FileSystem memory root / 'K7M2.ston'.
+	| ws |
+	ws := CMFakeWebSocket sayingBonjour: aName.
+	process game server handleWebSocket: ws.
+	"A fake socket closes once its messages are read"
+	ws instVarNamed: 'connected' put: true.
+	^ process game server clients detect: [ :each | each name = aName ]
+]
+
+{ #category : 'running' }
+PCGameProcessTest >> move: cellIds from: aName [
+
+	process game server
+		receive: {
+				('type' -> 'move').
+				('harvesterCells' -> cellIds) } asDictionary
+		from:
+		(process game server clients detect: [ :each | each name = aName ])
+]
+
+{ #category : 'running' }
+PCGameProcessTest >> newProcessOnPort: aPort [
+	"Answer the process of a game started by the coordinator, or started again"
+
+	settingsFile := folder / 'K7M2.ston'.
 	settingsFile writeStreamDo: [ :stream |
 			STON
 				put: {
@@ -71,15 +95,43 @@ PCGameProcessTest >> newProcessOnPort: aPort [
 ]
 
 { #category : 'running' }
+PCGameProcessTest >> proceedUntil: aPhaseName [
+	"Proceed, with turns of no time, until the game is in a phase"
+
+	| deadline |
+	deadline := DateAndTime now + 10 seconds.
+	[ process game phase = aPhaseName ] whileFalse: [
+			self assert: DateAndTime now < deadline.
+			process game proceed: 0.
+			(Delay forMilliseconds: 20) wait ]
+]
+
+{ #category : 'running' }
 PCGameProcessTest >> setUp [
 
 	super setUp.
+	folder := (FileLocator temp / 'planetc-game-process-test')
+		          ensureDeleteAll;
+		          ensureCreateDirectory;
+		          yourself.
 	database := PCDatabase url: PCDatabaseRecorderTest databaseUrl.
 	gameId := PCDatabaseRecorderTest newGameIn: database.
 	process := self newProcessOnPort: 8741.
 	closed := false.
 	process whenClosedDo: [ closed := true ].
 	process start
+]
+
+{ #category : 'running' }
+PCGameProcessTest >> stateOf: aGame [
+
+	^ {
+		  aGame phase.
+		  aGame cormasModel currentStep.
+		  aGame cormasModel biomass.
+		  (aGame cormasModel households collect: [ :household |
+				   household harvesters collect: [ :harvester |
+					   harvester cell ifNotNil: [ :cell | cell id ] ] ]) asArray }
 ]
 
 { #category : 'running' }
@@ -98,7 +150,34 @@ PCGameProcessTest >> tearDown [
 
 	process stop.
 	database close.
+	folder ensureDeleteAll.
 	super tearDown
+]
+
+{ #category : 'tests' }
+PCGameProcessTest >> testContinuesFromItsFileAfterItsProcessEnded [
+	"As when systemd restarts a game that crashed during a turn: the turn starts again with its full time, and keeps the moves already sent"
+
+	| state |
+	#( 'alice' 'bob' ) do: [ :each |
+		(self join: each) role: PCHouseHoldRole ].
+	(self join: 'rita') role: PCRangerRole.
+	process game startGame.
+	self proceedUntil: 'rangerDone'.
+	process game proceed: 60.
+	self waitForPhase: 'householdsTurn'.
+	self move: #( 3 4 ) from: 'alice'.
+	state := self stateOf: process game.
+	process stop.
+	process := self newProcessOnPort: 8741.
+	process start.
+	self assert: (self stateOf: process game) equals: state.
+	self assert: (self
+			 connect: '[GM]'
+			 token: (self tokenOf: 'pierre.bommel' isAdmin: false)).
+	#( 'alice' 'bob' 'rita' ) do: [ :each | self join: each ].
+	self move: #( 5 ) from: 'bob'.
+	self waitForPhase: 'householdsDone'
 ]
 
 { #category : 'tests' }
@@ -119,6 +198,7 @@ PCGameProcessTest >> testForgottenGameClosesItselfAndIsMarkedClosed [
 	self assert: closed.
 	self deny: process game server isRunning.
 	self deny: settingsFile exists.
+	self deny: (settingsFile parent / 'K7M2.fuel') exists.
 	self
 		assert: (database query:
 				 'SELECT status FROM games WHERE id = ' , gameId printString)
@@ -211,4 +291,14 @@ PCGameProcessTest >> tokenOf: aLogin isAdmin: aBoolean [
 
 	^ (PCLoginToken secret: 'test secret' asByteArray) tokenFor:
 		  (PCGameMaster login: aLogin isAdmin: aBoolean)
+]
+
+{ #category : 'running' }
+PCGameProcessTest >> waitForPhase: aPhaseName [
+
+	| deadline |
+	deadline := DateAndTime now + 5 seconds.
+	[ process game phase = aPhaseName or: [ DateAndTime now > deadline ] ]
+		whileFalse: [ (Delay forMilliseconds: 20) wait ].
+	self assert: process game phase equals: aPhaseName
 ]

@@ -252,11 +252,12 @@ PCGameServer >> refuses: aClient [
 ]
 
 { #category : 'accessing' }
-PCGameServer >> startOn: aPortNumber [
+PCGameServer >> serveOn: aPortNumber [
+	"Serve the game as it is, such as a game read back from a file"
+
 	| wsDelegate dispatcher |
 	server ifNotNil: [ self error: 'Already running!' ].
 	self stopOtherServersOn: aPortNumber.
-	game newGame.
 	dispatcher := ZnDispatcherDelegate new.
 	wsDelegate := ZnWebSocketDelegate map: '/' to: [ :ws | self handleWebSocket: ws ].
 
@@ -298,4 +299,13 @@ PCGameServer >> startOn: aPortNumber [
 	server := self startZincFrom: aPortNumber.
 	self log: 'Started a server at localhost:' , server port printString.
 	server delegate: dispatcher
+]
+
+{ #category : 'accessing' }
+PCGameServer >> startOn: aPortNumber [
+	"Start a new game and serve it"
+
+	self isRunning ifTrue: [ self error: 'Already running!' ].
+	game newGame.
+	self serveOn: aPortNumber
 ]

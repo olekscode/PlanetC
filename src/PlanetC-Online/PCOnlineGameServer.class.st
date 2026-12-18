@@ -7,6 +7,7 @@ I am the game server of one game of Planet C online. I serve the same pages as `
 - I refuse a page that connects as the game master or the projection unless its first message holds the login token of the creator of the game or of an administrator, under `loginToken`. I read the token myself and never ask the database. The pages themselves are open to anyone: without the token they can do nothing. With the token, the newest computer takes over from an older one.
 - I know how long the game has been idle: since a page joined it or sent something other than a ping.
 - I let the game master page close the game (`gmClose`): I run what `PCGameProcess` gave me for it, in its own process.
+- I tell `PCGameProcess` when the game changed: after each message other than a ping, and after each step of the game, so that it writes the game to its file.
 
 ## Collaborators:
 
@@ -20,6 +21,8 @@ I am the game server of one game of Planet C online. I serve the same pages as `
 - `startOn:` and `stop`, as for `PCGameServer`.
 - `idleTime` answers how long nobody used the game, as a `Duration`.
 - `whenAskedToCloseDo:` sets what closes the game when the game master asks.
+- `whenChangedDo:` sets what runs after the game changed.
+- `tokens:` sets the login tokens again, for a game read back from its file.
 
 ```
 | game |
@@ -38,7 +41,7 @@ game server stop
 - `tokens`: a `PCLoginToken`.
 - `creator`: the login of the game master who created the game.
 - `lastActivity`: a `DateAndTime`.
-- `closeAction`: a block.
+- `closeAction` and `changeAction`: blocks.
 "
 Class {
 	#name : 'PCOnlineGameServer',
@@ -47,7 +50,8 @@ Class {
 		'creator',
 		'lastActivity',
 		'tokens',
-		'closeAction'
+		'closeAction',
+		'changeAction'
 	],
 	#category : 'PlanetC-Online',
 	#package : 'PlanetC-Online'
@@ -115,7 +119,8 @@ PCOnlineGameServer >> initialize [
 
 	super initialize.
 	lastActivity := DateAndTime now.
-	closeAction := [ ]
+	closeAction := [ ].
+	changeAction := [ ]
 ]
 
 { #category : 'testing' }
@@ -127,12 +132,22 @@ PCOnlineGameServer >> isGameMasterOrProjection: aClient [
 ]
 
 { #category : 'activity' }
+PCOnlineGameServer >> publishState [
+	"The game sends its state after each of its steps, also at the end of a turn"
+
+	super publishState.
+	changeAction value
+]
+
+{ #category : 'activity' }
 PCOnlineGameServer >> receive: aDictionary from: aClient [
 	"Pings do not count as activity: a page left open does not keep a forgotten game alive"
 
-	(aDictionary at: 'type' ifAbsent: [ '' ]) = 'ping' ifFalse: [
-		lastActivity := DateAndTime now ].
-	super receive: aDictionary from: aClient
+	(aDictionary at: 'type' ifAbsent: [ '' ]) = 'ping' ifTrue: [
+		^ super receive: aDictionary from: aClient ].
+	lastActivity := DateAndTime now.
+	super receive: aDictionary from: aClient.
+	changeAction value
 ]
 
 { #category : 'testing' }
@@ -164,9 +179,23 @@ PCOnlineGameServer >> startZincFrom: aPortNumber [
 		  yourself
 ]
 
+{ #category : 'initialization' }
+PCOnlineGameServer >> tokens: aLoginToken [
+	"Set the login tokens again, after the game was read back from its file without them"
+
+	tokens := aLoginToken
+]
+
 { #category : 'closing' }
 PCOnlineGameServer >> whenAskedToCloseDo: aBlock [
 	"Run aBlock when the game master closes the game"
 
 	closeAction := aBlock
+]
+
+{ #category : 'activity' }
+PCOnlineGameServer >> whenChangedDo: aBlock [
+	"Run aBlock after a page sent something other than a ping, and after each step of the game"
+
+	changeAction := aBlock
 ]

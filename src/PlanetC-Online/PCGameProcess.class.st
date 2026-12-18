@@ -3,9 +3,9 @@ I am one game of Planet C online, run in its own Pharo process on the server. Th
 
 ## Responsibility:
 
-- I set up a game from my settings file and the environment: its `PCOnlineGameServer`, and its `PCDatabaseRecorder` saving through a `PCDatabaseSaver`.
-- I start the game server and the saving, and I stop them.
-- I close a forgotten game, after 24 hours without activity, or a game whose game master asks for it: I stop serving it, mark it closed in the database, delete my settings file so that the coordinator forgets the game, and tell whoever started me.
+- I set up a game from my settings file and the environment: its `PCOnlineGameServer`, and its `PCDatabaseRecorder` saving through a `PCDatabaseSaver`. When the file of the game exists, I continue the game it holds, which an earlier process of the game wrote before it crashed or was stopped, and I start again a turn that was open, with its full time.
+- I start the game server and the saving, and I stop them. I write the whole game to its file (`K7M2.fuel`, a Fuel snapshot) each time it changes.
+- I close a forgotten game, after 24 hours without activity, or a game whose game master asks for it: I stop serving it, mark it closed in the database, delete my settings file and the file of the game so that the coordinator forgets the game, wait until everything is saved, and tell whoever started me.
 
 ## Collaborators:
 
@@ -39,10 +39,12 @@ process stop
 - `idleLimit`: a `Duration`, 24 hours.
 - `watchdog`: the process that checks every minute whether the game is forgotten.
 - `whenClosed`: a block.
+- `gameFile`: the file of the game, next to my settings file. `writing` guards it.
 
 ### Implementation Points
 
-- If the database is down when a forgotten game closes, marking it closed stays in the file of the saver, which nothing takes up yet.
+- The file of the game leaves out what a new process makes again (`leavesOut:`): connections, processes, saving, the secret of the login tokens and the simulation runner. It is read only by the release that wrote it.
+- It is written to a new file, which then replaces the old one in one step, so that a crash never leaves it half written.
 "
 Class {
 	#name : 'PCGameProcess',
@@ -55,7 +57,9 @@ Class {
 		'idleLimit',
 		'watchdog',
 		'whenClosed',
-		'file'
+		'file',
+		'gameFile',
+		'writing'
 	],
 	#category : 'PlanetC-Online',
 	#package : 'PlanetC-Online'
@@ -70,12 +74,15 @@ PCGameProcess class >> fromFile: aFile environment: anEnvironment [
 
 { #category : 'running' }
 PCGameProcess >> close [
-	"End a forgotten game: stop serving it, mark it closed in the database, delete its settings so that the coordinator forgets it, and stop"
+	"End the game: stop serving it, delete its files so that the coordinator forgets it and no process continues it, mark it closed in the database, and stop once everything is saved"
 
-	game server stop.
-	recorder closeGame.
-	saver savePending.
+	game server
+		whenChangedDo: [ ];
+		stop.
+	writing critical: [ gameFile ensureDelete ].
 	file ensureDelete.
+	recorder closeGame.
+	saver saveAllPending.
 	self stop.
 	whenClosed value
 ]
@@ -99,42 +106,95 @@ PCGameProcess >> idleLimit: aDuration [
 	idleLimit := aDuration
 ]
 
+{ #category : 'game file' }
+PCGameProcess >> leavesOut: anObject [
+	"The parts of a running game that are not written to its file, because a new process makes them again: connections, processes and locks, saving, the secret of the login tokens, my own blocks (their context holds the environment), and the simulation runner, whose blocks were compiled at run time"
+
+	((anObject isKindOf: BlockClosure) and: [
+		 anObject receiver isKindOf: PCGameProcess ]) ifTrue: [ ^ true ].
+	^ {
+		  ZnServer.
+		  ZnWebSocket.
+		  Socket.
+		  Process.
+		  Mutex.
+		  PCDatabaseSaver.
+		  PCDatabase.
+		  PCLoginToken.
+		  PCGameProcess.
+		  CMSimulationProcessRunner } anySatisfy: [ :each |
+		  anObject isKindOf: each ]
+]
+
+{ #category : 'initialization' }
+PCGameProcess >> newGame: aGameId by: aLogin [
+
+	| newGame |
+	newGame := PCGame new.
+	newGame cormasModel: PCModel new.
+	newGame activeInitSelector: #init.
+	newGame recorder: (PCDatabaseRecorder new
+			 gameId: aGameId;
+			 yourself).
+	newGame server: (PCOnlineGameServer tokens: nil creator: aLogin).
+	newGame newGame.
+	^ newGame
+]
+
+{ #category : 'game file' }
+PCGameProcess >> readGame [
+	"Read back the game that an earlier process of this game wrote, before it crashed or was stopped"
+
+	| restored |
+	restored := gameFile binaryReadStreamDo: [ :stream |
+			            FLMaterializer new
+				            onStream: stream;
+				            materializeRoot ].
+	restored initializeSimulationRunner.
+	^ restored
+]
+
 { #category : 'initialization' }
 PCGameProcess >> setFile: aFile environment: anEnvironment [
 
-	| settings |
+	| settings tokens |
 	file := aFile.
 	settings := STON fromString: file contents.
 	port := settings at: 'port'.
+	gameFile := file parent / (file basenameWithoutExtension , '.fuel').
+	writing := Mutex new.
 	saver := PCDatabaseSaver
 		         database:
 		         (PCDatabase url: (anEnvironment at: 'PLANETC_DATABASE_URL'))
 		         file:
 		         file parent
 		         / (file basenameWithoutExtension , '.pending.ston').
-	recorder := PCDatabaseRecorder new
-		            saver: saver;
-		            gameId: (settings at: 'gameId');
-		            yourself.
-	game := PCGame new.
-	game cormasModel: PCModel new.
-	game activeInitSelector: #init.
-	game recorder: recorder.
-	game server: (PCOnlineGameServer
-			 tokens: (PCLoginToken secret:
-					  (anEnvironment at: 'PLANETC_TOKEN_SECRET') utf8Encoded)
-			 creator: (settings at: 'creator')).
-	game server whenAskedToCloseDo: [ self close ].
+	tokens := PCLoginToken secret:
+		          (anEnvironment at: 'PLANETC_TOKEN_SECRET') utf8Encoded.
+	game := gameFile exists
+		        ifTrue: [ self readGame ]
+		        ifFalse: [
+		        self
+			        newGame: (settings at: 'gameId')
+			        by: (settings at: 'creator') ].
+	recorder := game recorder.
+	recorder saver: saver.
+	game server
+		tokens: tokens;
+		whenAskedToCloseDo: [ self close ];
+		whenChangedDo: [ self writeGame ].
 	idleLimit := 24 hours.
 	whenClosed := [ ]
 ]
 
 { #category : 'running' }
 PCGameProcess >> start [
-	"Start the game server, then the saving of the data and the check of a forgotten game"
+	"Serve the game, new or read back from its file, then start the saving, a turn that was open, and the check of a forgotten game"
 
-	game server startOn: port.
+	game server serveOn: port.
 	saver start.
+	self writeGame.
+	game resumeTurn.
 	watchdog := [
 		            [
 			            (Delay forSeconds: 60) wait.
@@ -156,4 +216,24 @@ PCGameProcess >> whenClosedDo: aBlock [
 	"Run aBlock after the game closed itself"
 
 	whenClosed := aBlock
+]
+
+{ #category : 'game file' }
+PCGameProcess >> writeGame [
+	"Write the whole game to its file, so that a new process of this game continues from there. The file is replaced in one step: it is never half written"
+
+	writing critical: [
+			| newFile |
+			newFile := gameFile parent / (gameFile basename , '.new').
+			newFile ensureDelete.
+			newFile binaryWriteStreamDo: [ :stream |
+					FLSerializer new
+						when: [ :each | self leavesOut: each ] substituteBy: [ :each |
+								(each isKindOf: Mutex)
+									ifTrue: [ Mutex new ]
+									ifFalse: [ nil ] ];
+						onStream: stream;
+						object: game;
+						serialize ].
+			File rename: newFile fullName to: gameFile fullName ]
 ]

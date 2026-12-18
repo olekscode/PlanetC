@@ -348,6 +348,12 @@ PCGame >> protect: cellIds [
 ]
 
 { #category : 'accessing' }
+PCGame >> recorder [
+
+	^ recorder
+]
+
+{ #category : 'accessing' }
 PCGame >> recorder: aRecorder [
 
 	recorder := aRecorder
@@ -403,6 +409,16 @@ PCGame >> resultsMessage [
 		at: 'previous' put: previousSessions asArray;
 		yourself
 
+]
+
+{ #category : 'game flow' }
+PCGame >> resumeTurn [
+	"After the game was read back from its file, start again the turn that was open, with its full time. The moves already sent are kept"
+
+	self phase = 'householdsTurn' ifTrue: [
+		^ self waitForHouseholdsTurn: self currentRound currentPhase ].
+	self phase = 'rangerTurn' ifTrue: [
+		^ self waitForRangerTurn: self currentRound currentPhase ]
 ]
 
 { #category : 'game flow' }
@@ -475,69 +491,16 @@ PCGame >> startGame [
 
 { #category : 'game flow' }
 PCGame >> startHouseholdsTurn: aPhase [
-	| round seconds |
-	seconds := turnSeconds.
 	householdsWithMove := Set new.
-	round := self cormasModel currentStep.
-	turnEndsAt := DateAndTime now + seconds seconds.
-	self saveData: [ recorder householdsTurnStarted: seconds ].
-	[ [ | waited |
-		server broadcast: (Dictionary new
-			at: 'type' put: 'turn';
-			at: 'round' put: round;
-			at: 'turn' put: 'households';
-			at: 'seconds' put: seconds;
-			yourself).
-
-		server publishState.
-		waited := 0.
-		[ waited < (seconds * 1000) and: [ self allRequiredActionsSubmitted not ] ] whileTrue: [
-			(Delay forMilliseconds: 500) wait.
-			waited := waited + 500 ].
-		aPhase finishTurn.
-		server broadcast: (Dictionary new
-			at: 'type' put: 'turnEnded';
-			at: 'round' put: round;
-			at: 'turn' put: 'households';
-			yourself).
-		self broadcastMoves.
-		self broadcastState ]
-			on: Error
-			do: [ :e |
-				aPhase finishTurn.
-				Transcript crShow: 'Households turn crashed: ', e messageText ] ] forkNamed: 'Households turn'
-
+	self saveData: [ recorder householdsTurnStarted: turnSeconds ].
+	self waitForHouseholdsTurn: aPhase
 ]
 
 { #category : 'game flow' }
 PCGame >> startRangerTurn: aPhase [
-	| round seconds |
-	seconds := turnSeconds.
-	round := self cormasModel currentStep.
-	turnEndsAt := DateAndTime now + seconds seconds.
-	self saveData: [ recorder rangerTurnStarted: seconds ].
+	self saveData: [ recorder rangerTurnStarted: turnSeconds ].
 	self beginNextRound.
-	[ [ | waited |
-		server broadcast: (Dictionary new
-			at: 'type' put: 'turn';
-			at: 'round' put: round;
-			at: 'turn' put: 'ranger';
-			at: 'seconds' put: seconds;
-			yourself).
-		self broadcastState.
-		waited := 0.
-		[ waited < (seconds * 1000) and: [ aPhase canProceed not ] ] whileTrue: [
-			(Delay forMilliseconds: 500) wait.
-			waited := waited + 500 ].
-		server broadcast: (Dictionary new
-			at: 'type' put: 'turnEnded';
-			at: 'round' put: round;
-			at: 'turn' put: 'ranger';
-			yourself) ]
-			on: Error
-			do: [ :e | Transcript crShow: 'Ranger turn crashed: ', e messageText ].
-	aPhase finishTurn.
-	server publishState ] forkNamed: 'Ranger turn'
+	self waitForRangerTurn: aPhase
 ]
 
 { #category : 'game flow' }
@@ -630,4 +593,70 @@ PCGame >> stateFor: aClient [
 				yourself) ] ].
 	^ state
 
+]
+
+{ #category : 'game flow' }
+PCGame >> waitForHouseholdsTurn: aPhase [
+	"Announce the turn of the families, and end it when its time is over or when every connected family has moved"
+
+	| round seconds |
+	seconds := turnSeconds.
+	round := self cormasModel currentStep.
+	turnEndsAt := DateAndTime now + seconds seconds.
+	[ [ | waited |
+		server broadcast: (Dictionary new
+			at: 'type' put: 'turn';
+			at: 'round' put: round;
+			at: 'turn' put: 'households';
+			at: 'seconds' put: seconds;
+			yourself).
+
+		server publishState.
+		waited := 0.
+		[ waited < (seconds * 1000) and: [ self allRequiredActionsSubmitted not ] ] whileTrue: [
+			(Delay forMilliseconds: 500) wait.
+			waited := waited + 500 ].
+		aPhase finishTurn.
+		server broadcast: (Dictionary new
+			at: 'type' put: 'turnEnded';
+			at: 'round' put: round;
+			at: 'turn' put: 'households';
+			yourself).
+		self broadcastMoves.
+		self broadcastState ]
+			on: Error
+			do: [ :e |
+				aPhase finishTurn.
+				Transcript crShow: 'Households turn crashed: ', e messageText ] ] forkNamed: 'Households turn'
+]
+
+{ #category : 'game flow' }
+PCGame >> waitForRangerTurn: aPhase [
+	"Announce the turn of the park manager, and end it when its time is over or when they protected cells"
+
+	| round seconds |
+	seconds := turnSeconds.
+	round := self cormasModel currentStep.
+	turnEndsAt := DateAndTime now + seconds seconds.
+	[ [ | waited |
+		server broadcast: (Dictionary new
+			at: 'type' put: 'turn';
+			at: 'round' put: round;
+			at: 'turn' put: 'ranger';
+			at: 'seconds' put: seconds;
+			yourself).
+		self broadcastState.
+		waited := 0.
+		[ waited < (seconds * 1000) and: [ aPhase canProceed not ] ] whileTrue: [
+			(Delay forMilliseconds: 500) wait.
+			waited := waited + 500 ].
+		server broadcast: (Dictionary new
+			at: 'type' put: 'turnEnded';
+			at: 'round' put: round;
+			at: 'turn' put: 'ranger';
+			yourself) ]
+			on: Error
+			do: [ :e | Transcript crShow: 'Ranger turn crashed: ', e messageText ].
+	aPhase finishTurn.
+	server publishState ] forkNamed: 'Ranger turn'
 ]
