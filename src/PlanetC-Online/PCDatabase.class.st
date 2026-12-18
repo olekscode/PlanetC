@@ -271,6 +271,19 @@ PCDatabase >> saveGameMaster: login password: password isAdmin: aBoolean [
 				aBoolean }
 ]
 
+{ #category : 'releases' }
+PCDatabase >> saveRelease: aName versions: aDictionary [
+	"Store a release, with the versions of planetc, cormas, game_server, pharo, vm and libraries in aDictionary. A release already stored keeps its versions, so that starting it again does no harm"
+
+	self
+		query:
+			'INSERT INTO releases (name, planetc, cormas, game_server, pharo, vm, libraries)
+		VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (name) DO NOTHING'
+		with: { aName }
+			, (#( 'planetc' 'cormas' 'game_server' 'pharo' 'vm' 'libraries' )
+					 collect: [ :key | aDictionary at: key ])
+]
+
 { #category : 'accessing' }
 PCDatabase >> url: aString [
 

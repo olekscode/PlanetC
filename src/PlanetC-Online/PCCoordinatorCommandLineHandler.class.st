@@ -4,24 +4,26 @@ I start the coordinator of Planet C online from the command line, as systemd run
 ## Responsibility:
 
 - I start a `PCCoordinator` with the settings of the server, read from the environment, and a `PCSystemdLauncher`.
+- I create the tables that are missing and store the release I run, so that starting a new release needs nothing else.
 - I keep the image running while the coordinator serves its pages.
 
 ## Collaborators:
 
 - `PCCoordinator` serves the pages of the game masters and starts the games.
 - `PCSystemdLauncher` starts each game as a systemd unit.
+- `PCDatabase` stores the release when I start.
 
 ## Public API and Key Messages
 
 - `planetc-coordinator` on the command line, with these environment variables, which systemd reads from a file that only the user of the games can read:
   - `PLANETC_DATABASE_URL` and `PLANETC_TOKEN_SECRET`, the same as for the games;
-  - `PLANETC_RELEASE`, the name of this release in the `releases` table;
   - `PLANETC_GAMES_FOLDER`, where the settings file of each game and `games.map`, read by Apache, are written;
   - `PLANETC_COORDINATOR_PORT`, the local port that Apache passes the pages on to.
+- The folder of the image is the release: its name is the name of the release, and its file `versions`, written by the build, gives the commits of `planetc`, `cormas`, `game_server` and the `libraries`, one `key=value` per line.
 
 ```
 PLANETC_DATABASE_URL=psql://planetc:secret@localhost:5432/planetc \
-PLANETC_TOKEN_SECRET=long-random-text PLANETC_RELEASE=2026-12-18 \
+PLANETC_TOKEN_SECRET=long-random-text \
 PLANETC_GAMES_FOLDER=/var/lib/planetc/games PLANETC_COORDINATOR_PORT=8090 \
 pharo --headless PlanetC.image planetc-coordinator
 ```
@@ -48,12 +50,39 @@ PCCoordinatorCommandLineHandler class >> description [
 { #category : 'activation' }
 PCCoordinatorCommandLineHandler >> activate [
 
-	| environment |
+	| environment release settings |
 	self activateHelp ifTrue: [ ^ self ].
 	environment := Smalltalk os environment.
+	release := FileLocator imageDirectory asFileReference.
+	self
+		saveRelease: release
+		in: (environment at: 'PLANETC_DATABASE_URL').
+	settings := Dictionary new.
+	#( 'PLANETC_DATABASE_URL' 'PLANETC_TOKEN_SECRET' ) do: [ :key |
+		settings at: key put: (environment at: key) ].
+	settings at: 'PLANETC_RELEASE' put: release basename.
 	(PCCoordinator
-		 environment: environment
+		 environment: settings
 		 folder: (environment at: 'PLANETC_GAMES_FOLDER') asFileReference
 		 launcher: PCSystemdLauncher new) startOn:
 		(environment at: 'PLANETC_COORDINATOR_PORT') asInteger
+]
+
+{ #category : 'activation' }
+PCCoordinatorCommandLineHandler >> saveRelease: aFolder in: aDatabaseUrl [
+	"Create the tables that are missing and store the release of aFolder, named after it. Its versions file, written by the build, gives one key=value per line; the image adds its own version and that of its virtual machine"
+
+	| versions database |
+	versions := Dictionary new.
+	(aFolder / 'versions') contents lines do: [ :line |
+		versions at: (line copyUpTo: $=) put: (line copyAfter: $=) ].
+	versions
+		at: 'pharo' put: SystemVersion current imageVersionString;
+		at: 'vm' put: Smalltalk vm interpreterSourceVersion.
+	database := PCDatabase url: aDatabaseUrl.
+	[
+		database
+			createSchema;
+			saveRelease: aFolder basename versions: versions ] ensure: [
+		database close ]
 ]

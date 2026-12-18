@@ -1,7 +1,7 @@
 "
 I check that a `PCDatabaseRecorder` saves the rounds of a game played through `PCGame` in PostgreSQL, through a `PCDatabaseSaver` that keeps them while the database is down.
 
-I need a PostgreSQL 17 database named `planetc_test` on port 55432 of this computer, with user and password `planetc`. I delete all its tables before each test. For example, with Docker:
+I need a PostgreSQL 17 database named `planetc_test` on port 55432 of this computer, with user and password `planetc`, or the one that the environment variable `PLANETC_TEST_DATABASE_URL` gives, as on the server. I delete all its tables before each test. For example, with Docker:
 
 ```
 docker run -d --name planetc-test-db -p 55432:5432 -e POSTGRES_USER=planetc -e POSTGRES_PASSWORD=planetc -e POSTGRES_DB=planetc_test postgres:17
@@ -22,8 +22,11 @@ Class {
 
 { #category : 'accessing' }
 PCDatabaseRecorderTest class >> databaseUrl [
+	"The database of the tests, which they empty: PLANETC_TEST_DATABASE_URL on a server, else the container planetc-test-db on a Mac"
 
-	^ 'psql://planetc:planetc@localhost:55432/planetc_test'
+	^ Smalltalk os environment
+		  at: 'PLANETC_TEST_DATABASE_URL'
+		  ifAbsent: [ 'psql://planetc:planetc@localhost:55432/planetc_test' ]
 ]
 
 { #category : 'accessing' }

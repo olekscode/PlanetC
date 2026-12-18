@@ -87,3 +87,27 @@ PCDatabaseTest >> testOnlyTheLastPasswordOfAnActiveAccountLogsIn [
 		database gameMasterLogin: 'pierre.bommel' password: 'second' ]
 		raise: PCLoginRefused
 ]
+
+{ #category : 'tests' }
+PCDatabaseTest >> testReleaseSavedAgainKeepsItsFirstVersions [
+
+	| versions |
+	versions := {
+		            ('planetc' -> 'aa81094').
+		            ('cormas' -> '8c26027').
+		            ('game_server' -> 'v0.3.0').
+		            ('pharo' -> 'Pharo-13.1.0').
+		            ('vm' -> '10.3.1').
+		            ('libraries' -> 'P3 52ee2e9') } asDictionary.
+	database saveRelease: '2026-12-18-aa81094' versions: versions.
+	database saveRelease: '2026-12-18-aa81094' versions: (versions copy
+			 at: 'planetc' put: 'other';
+			 yourself).
+	self
+		assert: (database query:
+				 'SELECT name, planetc, cormas, game_server, pharo, vm, libraries FROM releases')
+				records asArray
+		equals:
+			{ #( '2026-12-18-aa81094' 'aa81094' '8c26027' 'v0.3.0' 'Pharo-13.1.0'
+			   '10.3.1' 'P3 52ee2e9' ) }
+]
