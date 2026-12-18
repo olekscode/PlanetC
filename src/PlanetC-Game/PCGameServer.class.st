@@ -5,6 +5,9 @@ Class {
 		'agents',
 		'game'
 	],
+	#classVars : [
+		'PagesFolder'
+	],
 	#category : 'PlanetC-Game',
 	#package : 'PlanetC-Game'
 }
@@ -13,6 +16,19 @@ Class {
 PCGameServer class >> image: aFileName [
 	^ ((IceRepository registry detect: [ :r | r name = 'PlanetC' ]) location / 'images' / aFileName)
 		binaryReadStreamDo: [ :stream | stream upToEnd ]
+]
+
+{ #category : 'accessing' }
+PCGameServer class >> pagesFolder [
+
+	^ PagesFolder
+]
+
+{ #category : 'accessing' }
+PCGameServer class >> pagesFolder: aFileReference [
+	"Serve the built pages of this folder, the dist folder of planetc-frontend-simple, in the games that start from now on. With nil, serve the pages of the web folder of PlanetC"
+
+	PagesFolder := aFileReference
 ]
 
 { #category : 'as yet unclassified' }
@@ -101,6 +117,13 @@ PCGameServer >> client: newClient canReplace: oldClient [
 
 	^ (super client: newClient canReplace: oldClient)
 		or: [ game isInLobby not and: [ self players includes: oldClient ] ]
+]
+
+{ #category : 'accessing' }
+PCGameServer >> enlargeSendBuffer [
+	"Let a whole file fit in the buffer of a connection. When the buffer is full, Pharo tries to send again without a pause, so one slow phone would block the rest of the image"
+
+	server serverSocket setOption: 'SO_SNDBUF' value: 2 ** 20
 ]
 
 { #category : 'accessing' }
@@ -236,33 +259,19 @@ PCGameServer >> isProjection: aClient [
 	^ self projection isProjection: aClient
 ]
 
-{ #category : 'as yet unclassified' }
-PCGameServer >> nameFor: anAgent [
-	^ agents keyAtValue: anAgent ifAbsent: [ '' ]
+{ #category : 'pages' }
+PCGameServer >> map: aPath to: aFile cacheControl: aString on: aDispatcher [
+
+	aDispatcher map: aPath to: [ :request :response |
+			response entity: (ZnEntity
+					 with: (aFile binaryReadStreamDo: [ :stream | stream upToEnd ])
+					 type: (ZnMimeType forFilenameExtension: aFile extension)).
+			response headers at: 'Cache-Control' put: aString.
+			response ]
 ]
 
-{ #category : 'as yet unclassified' }
-PCGameServer >> playersOf: aRole [
-	^ self clients select: [ :c | c role = aRole ]
-]
-
-{ #category : 'as yet unclassified' }
-PCGameServer >> refuses: aClient [
-	^ aClient name = '[GM]'
-		and: [ (aClient handshake at: 'gameMaster' ifAbsent: [ false ]) ~= true ]
-]
-
-{ #category : 'accessing' }
-PCGameServer >> serveOn: aPortNumber [
-	"Serve the game as it is, such as a game read back from a file"
-
-	| wsDelegate dispatcher |
-	server ifNotNil: [ self error: 'Already running!' ].
-	self stopOtherServersOn: aPortNumber.
-	dispatcher := ZnDispatcherDelegate new.
-	wsDelegate := ZnWebSocketDelegate map: '/' to: [ :ws | self handleWebSocket: ws ].
-
-	dispatcher map: '/ws' to: [ :request :response | wsDelegate handleRequest: request ].
+{ #category : 'pages' }
+PCGameServer >> mapOldPagesOn: dispatcher [
 	self mapSharedFilesOn: dispatcher.
 	dispatcher map: '/' to: [ :request :response |
 		response entity: (ZnEntity html: (self class web: 'index.html')).
@@ -296,8 +305,65 @@ PCGameServer >> serveOn: aPortNumber [
 		response entity: (ZnEntity with: (self class image: 'bird.png') type: (ZnMimeType fromString: 'image/png')) ].
 	dispatcher map: '/icons/poussin.png' to: [ :request :response |
 		response entity: (ZnEntity with: (self class image: 'poussin.png') type: (ZnMimeType fromString: 'image/png')) ].
+]
+
+{ #category : 'pages' }
+PCGameServer >> mapPagesFrom: aFolder on: aDispatcher [
+	"Serve every file of the folder at its own path. The players, the game master and the projection share one page, which shows the screens of its address"
+
+	| folder |
+	folder := aFolder asFileReference.
+	folder allFiles do: [ :file |
+			self
+				map: '/' , (file relativeTo: folder) pathString
+				to: file
+				cacheControl: 'max-age=86400'
+				on: aDispatcher ].
+	#( '/' '/gm' '/projection' ) do: [ :path |
+			self
+				map: path
+				to: folder / 'index.html'
+				cacheControl: 'no-store'
+				on: aDispatcher ]
+]
+
+{ #category : 'as yet unclassified' }
+PCGameServer >> nameFor: anAgent [
+	^ agents keyAtValue: anAgent ifAbsent: [ '' ]
+]
+
+{ #category : 'as yet unclassified' }
+PCGameServer >> playersOf: aRole [
+	^ self clients select: [ :c | c role = aRole ]
+]
+
+{ #category : 'as yet unclassified' }
+PCGameServer >> refuses: aClient [
+	^ aClient name = '[GM]'
+		and: [ (aClient handshake at: 'gameMaster' ifAbsent: [ false ]) ~= true ]
+]
+
+{ #category : 'accessing' }
+PCGameServer >> serveOn: aPortNumber [
+	"Serve the game as it is, such as a game read back from a file"
+
+	| wsDelegate dispatcher |
+	server ifNotNil: [ self error: 'Already running!' ].
+	self stopOtherServersOn: aPortNumber.
+	dispatcher := ZnDispatcherDelegate new.
+	wsDelegate := ZnWebSocketDelegate
+		              map: '/'
+		              to: [ :ws | self handleWebSocket: ws ].
+
+	dispatcher
+		map: '/ws'
+		to: [ :request :response | wsDelegate handleRequest: request ].
+	self class pagesFolder
+		ifNil: [ self mapOldPagesOn: dispatcher ]
+		ifNotNil: [ :folder | self mapPagesFrom: folder on: dispatcher ].
 
 	server := self startZincFrom: aPortNumber.
+	self enlargeSendBuffer.
 	self log: 'Started a server at localhost:' , server port printString.
 	server delegate: dispatcher
 ]
