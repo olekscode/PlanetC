@@ -10,7 +10,8 @@ Class {
 		'database',
 		'folder',
 		'launcher',
-		'coordinator'
+		'coordinator',
+		'environment'
 	],
 	#category : 'PlanetC-Online-Tests',
 	#package : 'PlanetC-Online-Tests'
@@ -80,7 +81,6 @@ PCCoordinatorTest >> post: aPath fields: aDictionary [
 { #category : 'running' }
 PCCoordinatorTest >> setUp [
 
-	| environment |
 	super setUp.
 	database := PCDatabase url: PCDatabaseRecorderTest databaseUrl.
 	PCDatabaseRecorderTest newGameIn: database.
@@ -88,8 +88,10 @@ PCCoordinatorTest >> setUp [
 		saveGameMaster: 'pierre.bommel' password: 'p1' isAdmin: false;
 		saveGameMaster: 'souad.merbouti' password: 's1' isAdmin: false;
 		saveGameMaster: 'oleksandr.zaitsev' password: 'o1' isAdmin: true.
-	folder := FileSystem memory root / 'games'.
-	folder ensureCreateDirectory.
+	folder := (FileLocator temp / 'planetc-coordinator-test')
+		          ensureDeleteAll;
+		          ensureCreateDirectory;
+		          yourself.
 	environment := {
 		               ('PLANETC_DATABASE_URL'
 		                -> PCDatabaseRecorderTest databaseUrl).
@@ -114,6 +116,7 @@ PCCoordinatorTest >> tearDown [
 	coordinator stop.
 	launcher stopAll.
 	database close.
+	folder ensureDeleteAll.
 	super tearDown
 ]
 
@@ -158,6 +161,23 @@ PCCoordinatorTest >> testGameMasterCreatesAGameThatStartsAndIsSaved [
 				 'SELECT g.organisation, g.status, m.login FROM games g JOIN game_masters m ON m.id = g.game_master_id WHERE g.code = '''
 				 , code , '''') records first asArray
 		equals: #( 'Lycée Sainte-Anne' 'open' 'pierre.bommel' )
+]
+
+{ #category : 'tests' }
+PCCoordinatorTest >> testGamesLeftWithASettingsFileStartAgain [
+	"As after a restart of the systemd user manager or of the server, which stops the games without closing them, and the coordinator with them"
+
+	| code |
+	code := self createGameWith:
+		        (self tokenOf: 'pierre.bommel' password: 'p1').
+	launcher stopAll.
+	coordinator stop.
+	coordinator := PCCoordinator
+		               environment: environment
+		               folder: folder
+		               launcher: launcher.
+	coordinator startOn: 8750.
+	self assert: (coordinator gameAnswersOn: (self portOf: code))
 ]
 
 { #category : 'tests' }

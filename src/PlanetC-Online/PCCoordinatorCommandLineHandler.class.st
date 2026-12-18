@@ -67,19 +67,19 @@ PCCoordinatorCommandLineHandler >> activate [
 PCCoordinatorCommandLineHandler >> coordinator [
 	"The coordinator of the settings of the environment, which starts its games with systemd"
 
-	| environment settings |
+	| environment settings games release |
 	environment := Smalltalk os environment.
 	settings := Dictionary new.
 	#( 'PLANETC_DATABASE_URL' 'PLANETC_TOKEN_SECRET'
 	   'PLANETC_BACKUPS_FOLDER' 'PLANETC_ADDRESS' ) do: [ :key |
 		settings at: key put: (environment at: key) ].
-	settings
-		at: 'PLANETC_RELEASE'
-		put: FileLocator imageDirectory asFileReference basename.
+	release := FileLocator imageDirectory asFileReference.
+	settings at: 'PLANETC_RELEASE' put: release basename.
+	games := (environment at: 'PLANETC_GAMES_FOLDER') asFileReference.
 	^ PCCoordinator
 		  environment: settings
-		  folder: (environment at: 'PLANETC_GAMES_FOLDER') asFileReference
-		  launcher: PCSystemdLauncher new
+		  folder: games
+		  launcher: (PCSystemdLauncher folder: games release: release)
 ]
 
 { #category : 'activation' }

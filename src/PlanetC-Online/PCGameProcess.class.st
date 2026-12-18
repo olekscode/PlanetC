@@ -220,20 +220,26 @@ PCGameProcess >> whenClosedDo: aBlock [
 
 { #category : 'game file' }
 PCGameProcess >> writeGame [
-	"Write the whole game to its file, so that a new process of this game continues from there. The file is replaced in one step: it is never half written"
+	"Write the whole game to its file, so that a new process of this game continues from there. The file is replaced in one step: it is never half written. A failure is shown, and the game goes on"
 
-	writing critical: [
-			| newFile |
-			newFile := gameFile parent / (gameFile basename , '.new').
-			newFile ensureDelete.
-			newFile binaryWriteStreamDo: [ :stream |
-					FLSerializer new
-						when: [ :each | self leavesOut: each ] substituteBy: [ :each |
-								(each isKindOf: Mutex)
-									ifTrue: [ Mutex new ]
-									ifFalse: [ nil ] ];
-						onStream: stream;
-						object: game;
-						serialize ].
-			File rename: newFile fullName to: gameFile fullName ]
+	[
+		writing critical: [
+				| newFile |
+				newFile := gameFile parent / (gameFile basename , '.new').
+				newFile ensureDelete.
+				newFile binaryWriteStreamDo: [ :stream |
+						FLSerializer new
+							when: [ :each | self leavesOut: each ]
+							substituteBy: [ :each |
+									(each isKindOf: Mutex)
+										ifTrue: [ Mutex new ]
+										ifFalse: [ nil ] ];
+							onStream: stream;
+							object: game;
+							serialize ].
+				(File rename: newFile fullName to: gameFile fullName) ifNil: [
+					self error: 'could not replace ' , gameFile fullName ] ] ]
+		on: Error
+		do: [ :e |
+			Transcript crShow: 'PlanetC game not written: ' , e messageText ]
 ]

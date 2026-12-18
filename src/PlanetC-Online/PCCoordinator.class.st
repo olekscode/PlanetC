@@ -19,7 +19,7 @@ I am the home page of Planet C online, where game masters log in, create a game 
 ## Public API and Key Messages
 
 - `PCCoordinator environment:folder:launcher:` creates me. The environment gives `PLANETC_DATABASE_URL`, `PLANETC_TOKEN_SECRET` , `PLANETC_RELEASE` (the name of the running release in the `releases` table), `PLANETC_BACKUPS_FOLDER` (where the nightly backups are) and `PLANETC_ADDRESS` (the address of the site, such as `planetc.cormas.org`). The folder holds the settings files and `games.map`.
-- `startOn:` serves my pages on a local port, `stop` ends it.
+- `startOn:` serves my pages on a local port, and starts again the games left with a settings file (`startGamesLeftRunning`), which were stopped without being closed, such as by a restart of the server. `stop` ends it.
 
 ```
 | environment folder launcher coordinator |
@@ -459,9 +459,21 @@ PCCoordinator >> startGameOf: aGameMaster with: fields [
 		  ifFalse: [ '' ]
 ]
 
+{ #category : 'games' }
+PCCoordinator >> startGamesLeftRunning [
+	"Start every game that still has its settings file: it was stopped without being closed, such as by a restart of the server, and continues from its own file. Starting a game that runs does nothing"
+
+	self runningGames keysDo: [ :code |
+			[ launcher start: code ]
+				on: Error
+				do: [ :e |
+						Transcript crShow:
+							'Game ' , code , ' not started again: ' , e messageText ] ]
+]
+
 { #category : 'running' }
 PCCoordinator >> startOn: aPortNumber [
-	"Serve the pages of the game masters on the local address, where Apache passes the requests on. One request at a time, except the browser check: the database connection is shared, and two new games must not take the same port"
+	"Serve the pages of the game masters on the local address, where Apache passes the requests on, and start again the games left running. One request at a time, except the browser check: the database connection is shared, and two new games must not take the same port"
 
 	| dispatcher |
 	dispatcher := ZnDispatcherDelegate new.
@@ -481,7 +493,8 @@ PCCoordinator >> startOn: aPortNumber [
 		          bindingAddress: NetNameResolver loopBackAddress;
 		          delegate: dispatcher;
 		          start;
-		          yourself
+		          yourself.
+	self startGamesLeftRunning
 ]
 
 { #category : 'accessing' }
