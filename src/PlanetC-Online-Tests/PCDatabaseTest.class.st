@@ -15,7 +15,7 @@ Class {
 PCDatabaseTest >> setUp [
 
 	super setUp.
-	database := PCDatabase url: PCDatabaseRecorderTest new databaseUrl.
+	database := PCDatabase url: PCDatabaseRecorderTest databaseUrl.
 	database execute: 'DROP SCHEMA public CASCADE; CREATE SCHEMA public'.
 	database createSchema
 ]

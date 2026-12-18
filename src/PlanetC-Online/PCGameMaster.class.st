@@ -3,14 +3,14 @@ I am a game master who logged in to Planet C online: the login of an account, an
 
 ## Responsibility:
 
-- I name the person who controls a game, as the login page or a login cookie found them.
+- I name the person who controls a game, as the login page or a login token found them.
 - I know whether I am an administrator, who may continue any game, and not only those I created.
-- I hold no password: I exist only once the password or the cookie has been checked.
+- I hold no password: I exist only once the password or the token has been checked.
 
 ## Collaborators:
 
 - `PCDatabase` answers me when a login and password match an active account.
-- `PCLoginCookie` puts me in a signed cookie, and reads me back from it.
+- `PCLoginToken` puts me in a signed token, and reads me back from it.
 
 ## Public API and Key Messages
 
@@ -18,9 +18,9 @@ I am a game master who logged in to Planet C online: the login of an account, an
 - `login`, `isAdmin`.
 
 ```
-| cookies |
-cookies := PCLoginCookie secret: 'secret' asByteArray.
-cookies gameMasterFrom: (cookies cookieFor: (PCGameMaster login: 'pierre.bommel' isAdmin: false))
+| tokens |
+tokens := PCLoginToken secret: 'secret' asByteArray.
+tokens gameMasterFrom: (tokens tokenFor: (PCGameMaster login: 'pierre.bommel' isAdmin: false))
 ```
 
 ## Internal Representation

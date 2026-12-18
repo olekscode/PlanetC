@@ -1,5 +1,5 @@
 "
-I am signaled when a game master cannot be let in: a wrong login or password, a disabled account, or a login cookie that is forged, damaged or expired.
+I am signaled when a game master cannot be let in: a wrong login or password, a disabled account, or a login token that is forged, damaged or expired.
 
 ## Responsibility:
 
@@ -9,7 +9,7 @@ I am signaled when a game master cannot be let in: a wrong login or password, a 
 ## Collaborators:
 
 - `PCDatabase` signals me when a password does not match an active account.
-- `PCLoginCookie` signals me when a cookie cannot be trusted.
+- `PCLoginToken` signals me when a token cannot be trusted.
 
 ## Public API and Key Messages
 

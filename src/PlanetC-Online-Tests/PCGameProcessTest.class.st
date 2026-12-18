@@ -1,0 +1,156 @@
+"
+I check a `PCGameProcess` the way the server runs it: started from the file of its game, listening on the local address only, letting only the creator of the game or an administrator act as its game master, and closing itself when it is forgotten.
+
+I start a real game server on port 8741 of this computer and need the same PostgreSQL database as `PCDatabaseRecorderTest`, whose comment says how to start it.
+"
+Class {
+	#name : 'PCGameProcessTest',
+	#superclass : 'TestCase',
+	#instVars : [
+		'database',
+		'gameId',
+		'process',
+		'closed'
+	],
+	#category : 'PlanetC-Online-Tests',
+	#package : 'PlanetC-Online-Tests'
+}
+
+{ #category : 'running' }
+PCGameProcessTest >> connect: aName token: aToken [
+	"Answer whether a page connecting as aName with a login token is accepted as the game master or the projection"
+
+	| ws |
+	ws := CMFakeWebSocket new.
+	ws receive: {
+			('type' -> 'bonjour').
+			('name' -> aName).
+			('gameMaster' -> true).
+			('loginToken' -> aToken) } asDictionary.
+	ws receive: { ('type' -> 'gmLogin') } asDictionary.
+	process game server handleWebSocket: ws.
+	^ ws types includes: 'gmAccepted'
+]
+
+{ #category : 'running' }
+PCGameProcessTest >> newProcessOnPort: aPort [
+	"Answer the process of a game started by the coordinator"
+
+	| file |
+	file := FileSystem memory root / 'K7M2.ston'.
+	file writeStreamDo: [ :stream |
+			STON
+				put: {
+						('gameId' -> gameId).
+						('port' -> aPort).
+						('creator' -> 'pierre.bommel') } asDictionary
+				onStream: stream ].
+	^ PCGameProcess fromFile: file environment: {
+			  ('PLANETC_DATABASE_URL' -> PCDatabaseRecorderTest databaseUrl).
+			  ('PLANETC_TOKEN_SECRET' -> 'test secret') } asDictionary
+]
+
+{ #category : 'running' }
+PCGameProcessTest >> setUp [
+
+	super setUp.
+	database := PCDatabase url: PCDatabaseRecorderTest databaseUrl.
+	gameId := PCDatabaseRecorderTest newGameIn: database.
+	process := self newProcessOnPort: 8741.
+	closed := false.
+	process whenClosedDo: [ closed := true ].
+	process start
+]
+
+{ #category : 'running' }
+PCGameProcessTest >> statusOf: aPath [
+
+	^ ZnClient new
+		  beOneShot;
+		  timeout: 5;
+		  enforceHttpSuccess: false;
+		  get: 'http://127.0.0.1:8741' , aPath;
+		  in: [ :client | client response code ]
+]
+
+{ #category : 'running' }
+PCGameProcessTest >> tearDown [
+
+	process stop.
+	database close.
+	super tearDown
+]
+
+{ #category : 'tests' }
+PCGameProcessTest >> testForgottenGameClosesItselfAndIsMarkedClosed [
+
+	| player |
+	process idleLimit: 200 milliSeconds.
+	player := CMFakeWebSocket sayingBonjour: 'alice'.
+	process game server handleWebSocket: player.
+	process closeIfIdle.
+	self deny: closed.
+	(Delay forMilliseconds: 300) wait.
+	process game server
+		receive: { ('type' -> 'ping') } asDictionary
+		from:
+		(process game server clients detect: [ :each | each name = 'alice' ]).
+	process closeIfIdle.
+	self assert: closed.
+	self deny: process game server isRunning.
+	self
+		assert: (database query:
+				 'SELECT status FROM games WHERE id = ' , gameId printString)
+				firstFieldOfFirstRecord
+		equals: 'closed'
+]
+
+{ #category : 'tests' }
+PCGameProcessTest >> testListensOnlyOnTheLocalAddressAndPortItWasGiven [
+
+	| busy addresses |
+	self assert: (self statusOf: '/') equals: 200.
+	busy := ZnNetworkingUtils
+		        serverSocketOn: 8742
+		        interface: NetNameResolver loopBackAddress.
+	[
+		self
+			should: [ (self newProcessOnPort: 8742) start ]
+			raise: SocketError ] ensure: [ busy destroy ].
+	addresses := process game server localNetworkAddresses reject: [
+		             :each | each = '127.0.0.1' ].
+	addresses ifEmpty: [
+		^ self skip: 'This computer has no network address' ].
+	self
+		should: [
+				ZnClient new
+					beOneShot;
+					timeout: 2;
+					get: 'http://' , addresses first , ':8741/' ]
+		raise: NetworkError
+]
+
+{ #category : 'tests' }
+PCGameProcessTest >> testOnlyTheCreatorOrAnAdministratorActsAsTheGameMaster [
+
+	{
+		('' -> false).
+		('forged.token' -> false).
+		((self tokenOf: 'souad.merbouti' isAdmin: false) -> false).
+		((self tokenOf: 'pierre.bommel' isAdmin: false) -> true).
+		((self tokenOf: 'oleksandr.zaitsev' isAdmin: true) -> true) } do: [
+			:each |
+			self
+				assert: (self connect: '[GM]' token: each key)
+				equals: each value.
+			self
+				assert: (self connect: '[Projection]' token: each key)
+				equals: each value ]
+]
+
+{ #category : 'running' }
+PCGameProcessTest >> tokenOf: aLogin isAdmin: aBoolean [
+
+	^ (PCLoginToken secret: 'test secret' asByteArray) tokenFor:
+		  (PCGameMaster login: aLogin isAdmin: aBoolean)
+]

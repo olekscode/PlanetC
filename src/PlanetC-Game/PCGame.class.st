@@ -427,6 +427,13 @@ PCGame >> saveData: aBlock [
 ]
 
 { #category : 'accessing' }
+PCGame >> server: aGameServer [
+
+	server := aGameServer.
+	server game: self
+]
+
+{ #category : 'accessing' }
 PCGame >> session [
 	^ session
 ]

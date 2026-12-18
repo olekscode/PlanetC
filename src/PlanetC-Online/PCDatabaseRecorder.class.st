@@ -63,6 +63,15 @@ PCDatabaseRecorder >> cellRowsOf: aModel [
 				  cell nbNewBorns } ]
 ]
 
+{ #category : 'recording' }
+PCDatabaseRecorder >> closeGame [
+	"Mark the game closed, when it was forgotten"
+
+	saver save:
+		'UPDATE games SET status = ''closed'', updated_at = now() WHERE id = '
+		, gameId printString
+]
+
 { #category : 'accessing' }
 PCDatabaseRecorder >> gameId: anInteger [
 

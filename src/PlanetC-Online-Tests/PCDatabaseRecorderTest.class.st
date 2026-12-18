@@ -20,17 +20,31 @@ Class {
 	#package : 'PlanetC-Online-Tests'
 }
 
-{ #category : 'running' }
-PCDatabaseRecorderTest >> databaseUrl [
+{ #category : 'accessing' }
+PCDatabaseRecorderTest class >> databaseUrl [
 
 	^ 'psql://planetc:planetc@localhost:55432/planetc_test'
+]
+
+{ #category : 'accessing' }
+PCDatabaseRecorderTest class >> newGameIn: aDatabase [
+	"Empty aDatabase, create its tables and answer the id of a new game in it"
+
+	aDatabase execute: 'DROP SCHEMA public CASCADE; CREATE SCHEMA public'.
+	aDatabase createSchema.
+	^ (aDatabase query:
+		   'INSERT INTO game_masters (login, password_hash) VALUES (''gm'', ''x'');
+		INSERT INTO releases (name, planetc, cormas, game_server, pharo, vm) VALUES (''test'', '''', '''', '''', '''', '''');
+		INSERT INTO games (release_id, game_master_id, organisation, description, business_type, game_type, status)
+			VALUES (1, 1, '''', '''', '''', '''', ''started'') RETURNING id')
+		  firstFieldOfFirstRecord
 ]
 
 { #category : 'running' }
 PCDatabaseRecorderTest >> newSaver [
 
 	^ PCDatabaseSaver
-		  database: (PCDatabase url: self databaseUrl)
+		  database: (PCDatabase url: self class databaseUrl)
 		  file: file
 ]
 
@@ -44,22 +58,13 @@ PCDatabaseRecorderTest >> rows: sql [
 { #category : 'running' }
 PCDatabaseRecorderTest >> setUp [
 
-	| gameId |
 	super setUp.
-	database := PCDatabase url: self databaseUrl.
-	database execute: 'DROP SCHEMA public CASCADE; CREATE SCHEMA public'.
-	database createSchema.
-	gameId := (database query:
-		           'INSERT INTO game_masters (login, password_hash) VALUES (''gm'', ''x'');
-		INSERT INTO releases (name, planetc, cormas, game_server, pharo, vm) VALUES (''test'', '''', '''', '''', '''', '''');
-		INSERT INTO games (release_id, game_master_id, organisation, description, business_type, game_type, status)
-			VALUES (1, 1, '''', '''', '''', '''', ''started'') RETURNING id')
-		          firstFieldOfFirstRecord.
+	database := PCDatabase url: self class databaseUrl.
 	file := FileSystem memory root / 'pending.ston'.
 	saver := self newSaver.
 	recorder := PCDatabaseRecorder new
 		            saver: saver;
-		            gameId: gameId;
+		            gameId: (self class newGameIn: database);
 		            yourself.
 	game recorder: recorder.
 	game newGame

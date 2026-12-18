@@ -1,0 +1,130 @@
+"
+I am the game server of one game of Planet C online. I serve the same pages as `PCGameServer`, but only Apache may reach me, and only the creator of the game or an administrator may act as its game master.
+
+## Responsibility:
+
+- I listen on the local address only, on the port the coordinator chose, and fail if it is busy rather than take another one.
+- I refuse a page that connects as the game master or the projection unless its first message holds the login token of the creator of the game or of an administrator, under `loginToken`. I read the token myself and never ask the database. The pages themselves are open to anyone: without the token they can do nothing.
+- I know how long the game has been idle: since a page joined it or sent something other than a ping.
+
+## Collaborators:
+
+- `PCLoginToken` reads the login token.
+- `CMGameClient` gives the first message of each page (`handshake`).
+- `PCGameProcess` creates me and closes the game when I have been idle too long.
+
+## Public API and Key Messages
+
+- `PCOnlineGameServer tokens:creator:` creates me, with the tokens shared with the coordinator and the login of the creator of the game.
+- `startOn:` and `stop`, as for `PCGameServer`.
+- `idleTime` answers how long nobody used the game, as a `Duration`.
+
+```
+| game |
+game := PCGame new.
+game cormasModel: PCModel new.
+game activeInitSelector: #init.
+game server: (PCOnlineGameServer
+	tokens: (PCLoginToken secret: 'secret' asByteArray)
+	creator: 'pierre.bommel').
+game server startOn: 8741.
+game server stop
+```
+
+## Internal Representation
+
+- `tokens`: a `PCLoginToken`.
+- `creator`: the login of the game master who created the game.
+- `lastActivity`: a `DateAndTime`.
+"
+Class {
+	#name : 'PCOnlineGameServer',
+	#superclass : 'PCGameServer',
+	#instVars : [
+		'creator',
+		'lastActivity',
+		'tokens'
+	],
+	#category : 'PlanetC-Online',
+	#package : 'PlanetC-Online'
+}
+
+{ #category : 'instance creation' }
+PCOnlineGameServer class >> tokens: aLoginToken creator: aLogin [
+
+	^ self new setTokens: aLoginToken creator: aLogin
+]
+
+{ #category : 'testing' }
+PCOnlineGameServer >> allowsGameMaster: aClient [
+	"Whether the login token that a page sent in its first message is the one of the creator of the game or of an administrator"
+
+	| gameMaster |
+	gameMaster := [
+		              tokens gameMasterFrom:
+			              (aClient handshake at: 'loginToken' ifAbsent: [ '' ]) ]
+		              on: PCLoginRefused
+		              do: [ ^ false ].
+	^ gameMaster isAdmin or: [ gameMaster login = creator ]
+]
+
+{ #category : 'activity' }
+PCOnlineGameServer >> clientRegistered: aClient [
+
+	lastActivity := DateAndTime now.
+	super clientRegistered: aClient
+]
+
+{ #category : 'activity' }
+PCOnlineGameServer >> idleTime [
+	"How long ago a page joined the game or sent something other than a ping"
+
+	^ DateAndTime now - lastActivity
+]
+
+{ #category : 'initialization' }
+PCOnlineGameServer >> initialize [
+
+	super initialize.
+	lastActivity := DateAndTime now
+]
+
+{ #category : 'activity' }
+PCOnlineGameServer >> receive: aDictionary from: aClient [
+	"Pings do not count as activity: a page left open does not keep a forgotten game alive"
+
+	(aDictionary at: 'type' ifAbsent: [ '' ]) = 'ping' ifFalse: [
+		lastActivity := DateAndTime now ].
+	super receive: aDictionary from: aClient
+]
+
+{ #category : 'testing' }
+PCOnlineGameServer >> refuses: aClient [
+	"Only the creator of the game or an administrator may connect as the game master or the projection"
+
+	^ (super refuses: aClient) or: [
+			  ({
+				   '[GM]'.
+				   self projection clientName } includes: aClient name) and: [
+				  (self allowsGameMaster: aClient) not ] ]
+]
+
+{ #category : 'initialization' }
+PCOnlineGameServer >> setTokens: aLoginToken creator: aLogin [
+
+	tokens := aLoginToken.
+	creator := aLogin
+]
+
+{ #category : 'accessing' }
+PCOnlineGameServer >> startZincFrom: aPortNumber [
+	"Listen on the local address only, where Apache passes the requests on, and on this port only, which the coordinator chose for this game"
+
+	(ZnNetworkingUtils
+		 serverSocketOn: aPortNumber
+		 interface: NetNameResolver loopBackAddress) destroy.
+	^ (ZnServer on: aPortNumber)
+		  bindingAddress: NetNameResolver loopBackAddress;
+		  start;
+		  yourself
+]
