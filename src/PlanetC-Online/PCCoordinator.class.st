@@ -3,7 +3,8 @@ I am the home page of Planet C online, where game masters log in, create a game 
 
 ## Responsibility:
 
-- I serve plain HTML forms, with no JavaScript and nothing kept in the browser: the login, then the open games of the game master (all of them for an administrator) and the form of a new game. The login token is in the links and in a hidden field of the form.
+- I serve plain HTML forms, with nothing kept in the browser: the login, then the open games of the game master (all of them for an administrator) and the form of a new game. The login token is in the links and in a hidden field of the form. My only script is the ""Copy report"" button of the status page.
+- I show the status of the server to any logged-in game master, at `/status`.
 - I create a game: I store it in the database with a new code, choose a free port, write its settings file, start it through my launcher and wait until it answers. Then I send the game master to its page, with the token after the `#` of the address.
 - I write `games.map`, the code and port of each running game, which Apache reads as a `RewriteMap` to pass `/g/<code>/` on to the game.
 
@@ -13,10 +14,11 @@ I am the home page of Planet C online, where game masters log in, create a game 
 - `PCLoginToken` makes the token that the game master page sends to its game.
 - A launcher starts a game from its code: `PCSystemdLauncher` on the server, `PCGameLauncherMock` in tests.
 - `PCGameProcess` reads the settings file I write, and deletes it when the game closes, so that I forget it.
+- `PCServerStatus` checks the server for my status page.
 
 ## Public API and Key Messages
 
-- `PCCoordinator environment:folder:launcher:` creates me. The environment gives `PLANETC_DATABASE_URL`, `PLANETC_TOKEN_SECRET` and `PLANETC_RELEASE` (the name of the running release in the `releases` table). The folder holds the settings files and `games.map`.
+- `PCCoordinator environment:folder:launcher:` creates me. The environment gives `PLANETC_DATABASE_URL`, `PLANETC_TOKEN_SECRET` , `PLANETC_RELEASE` (the name of the running release in the `releases` table), `PLANETC_BACKUPS_FOLDER` (where the nightly backups are) and `PLANETC_ADDRESS` (the address of the site, such as `planetc.cormas.org`). The folder holds the settings files and `games.map`.
 - `startOn:` serves my pages on a local port, `stop` ends it.
 
 ```
@@ -24,7 +26,9 @@ I am the home page of Planet C online, where game masters log in, create a game 
 environment := {
 	'PLANETC_DATABASE_URL' -> 'psql://planetc:planetc@localhost:55432/planetc_test'.
 	'PLANETC_TOKEN_SECRET' -> 'secret'.
-	'PLANETC_RELEASE' -> 'test' } asDictionary.
+	'PLANETC_RELEASE' -> 'test'.
+	'PLANETC_BACKUPS_FOLDER' -> '/srv/planetc-dev/backups'.
+	'PLANETC_ADDRESS' -> 'localhost' } asDictionary.
 folder := FileSystem memory root.
 launcher := PCGameLauncherMock folder: folder environment: environment.
 coordinator := PCCoordinator environment: environment folder: folder launcher: launcher.
@@ -38,6 +42,7 @@ launcher stopAll
 - `release`: the name of the running release, recorded with each game.
 - `folder`: a `FileReference`. `<code>.ston` is the settings file of a running game.
 - `ports`: the ports games may use, 8100 to 8199.
+- `backups`: a `FileReference` to the folder of the backups; `address`: the address of the site; `startedAt`: when I was created.
 - `mutex`: handles one request at a time, because the database connection is shared and two new games must not take the same port.
 
 ### Implementation Points
@@ -55,7 +60,10 @@ Class {
 		'launcher',
 		'ports',
 		'server',
-		'mutex'
+		'mutex',
+		'backups',
+		'address',
+		'startedAt'
 	],
 	#category : 'PlanetC-Online',
 	#package : 'PlanetC-Online'
@@ -69,6 +77,12 @@ PCCoordinator class >> environment: anEnvironment folder: aFolder launcher: aLau
 		  setEnvironment: anEnvironment
 		  folder: aFolder
 		  launcher: aLauncher
+]
+
+{ #category : 'accessing' }
+PCCoordinator >> address [
+
+	^ address
 ]
 
 { #category : 'pages' }
@@ -91,6 +105,12 @@ PCCoordinator >> address: aPage ofGame: aCode token: aToken identity: anArray [
 							  nextPutAll: key;
 							  nextPut: $=;
 							  nextPutAll: value urlEncoded ] ]
+]
+
+{ #category : 'accessing' }
+PCCoordinator >> backups [
+
+	^ backups
 ]
 
 { #category : 'requests' }
@@ -123,6 +143,18 @@ PCCoordinator >> createGame: aRequest [
 						   (fields at: 'businessType').
 						   (fields at: 'gameType') });
 		  yourself
+]
+
+{ #category : 'accessing' }
+PCCoordinator >> database [
+
+	^ database
+]
+
+{ #category : 'accessing' }
+PCCoordinator >> folder [
+
+	^ folder
 ]
 
 { #category : 'games' }
@@ -161,7 +193,7 @@ PCCoordinator >> gameAnswersOn: aPort [
 
 { #category : 'pages' }
 PCCoordinator >> gamesPageOf: aGameMaster [
-	"The games the game master can continue, and the form to create a new one. The token in the links and the form keeps them logged in"
+	"The games the game master can continue, the form to create a new one, and a link to the status of the server. The token in the links and the form keeps them logged in"
 
 	| token games |
 	token := tokens tokenFor: aGameMaster.
@@ -208,7 +240,10 @@ PCCoordinator >> gamesPageOf: aGameMaster [
 <label>Description <input name="description" maxlength="200"></label>
 <label>Type of business <select name="businessType" required><option value="">Choose...</option><option>Education</option><option>Private company</option><option>General public</option><option>Officials</option><option>Others</option><option>Test</option></select></label>
 <label>Public or professional <select name="gameType" required><option value="">Choose...</option><option>Public</option><option>Professional</option></select></label>
-<button type="submit">Create the game</button></form>' ]
+<button type="submit">Create the game</button></form>
+<p class="small"><a href="status?token=';
+				  nextPutAll: token urlEncoded;
+				  nextPutAll: '">Status of the server</a></p>' ]
 ]
 
 { #category : 'requests' }
@@ -269,9 +304,21 @@ PCCoordinator >> page: aBody status: aCode [
 body { font-family: system-ui, sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; color: #1d2b1f; }
 h1 { color: #2e6b34; } label { display: block; margin: .8rem 0; } input, select, button { display: block; width: 100%; padding: .5rem; margin-top: .3rem; font-size: 1rem; box-sizing: border-box; }
 button { background: #2e6b34; color: white; border: 0; border-radius: .3rem; margin-top: 1rem; cursor: pointer; }
-li { margin: .8rem 0; } .error { color: #a12a2a; } .small { color: #666; font-size: .9rem; }
+li { margin: .8rem 0; } pre { white-space: pre-wrap; } .error { color: #a12a2a; } .small { color: #666; font-size: .9rem; }
 </style></head><body><h1>Planet C</h1>' , aBody , '</body></html>');
 		  yourself
+]
+
+{ #category : 'accessing' }
+PCCoordinator >> ports [
+
+	^ ports
+]
+
+{ #category : 'accessing' }
+PCCoordinator >> release [
+
+	^ release
 ]
 
 { #category : 'games' }
@@ -293,10 +340,29 @@ PCCoordinator >> setEnvironment: anEnvironment folder: aFolder launcher: aLaunch
 	tokens := PCLoginToken secret:
 		          (anEnvironment at: 'PLANETC_TOKEN_SECRET') utf8Encoded.
 	release := anEnvironment at: 'PLANETC_RELEASE'.
+	backups := (anEnvironment at: 'PLANETC_BACKUPS_FOLDER')
+		           asFileReference.
+	address := anEnvironment at: 'PLANETC_ADDRESS'.
 	folder := aFolder.
 	launcher := aLauncher.
 	ports := 8100 to: 8199.
-	mutex := Mutex new
+	mutex := Mutex new.
+	startedAt := DateAndTime now
+]
+
+{ #category : 'requests' }
+PCCoordinator >> showStatus: aRequest [
+	"Answer the status page of the server to a logged-in game master"
+
+	[
+		tokens gameMasterFrom:
+			(aRequest uri queryAt: 'token' ifAbsent: [ '' ]) ]
+		on: PCLoginRefused
+		do: [
+		^ self page: (self loginForm: 'Please log in again.') status: 403 ].
+	^ self
+		  page: (self statusPageOf: (PCServerStatus of: self))
+		  status: 200
 ]
 
 { #category : 'games' }
@@ -338,12 +404,46 @@ PCCoordinator >> startOn: aPortNumber [
 		to: [ :request :response | mutex critical: [ self logIn: request ] ];
 		map: '/games'
 		to: [ :request :response |
-			mutex critical: [ self createGame: request ] ].
+			mutex critical: [ self createGame: request ] ];
+		map: '/status'
+		to: [ :request :response |
+			mutex critical: [ self showStatus: request ] ].
 	server := (ZnServer on: aPortNumber)
 		          bindingAddress: NetNameResolver loopBackAddress;
 		          delegate: dispatcher;
 		          start;
 		          yourself
+]
+
+{ #category : 'accessing' }
+PCCoordinator >> startedAt [
+
+	^ startedAt
+]
+
+{ #category : 'pages' }
+PCCoordinator >> statusPageOf: aStatus [
+	"The checks of the server in plain words, then the technical record with a button that copies the whole report"
+
+	^ String streamContents: [ :stream |
+			  stream nextPutAll: (aStatus isReady
+					   ifTrue: [ '<h2>Everything is ready for a game</h2>' ]
+					   ifFalse: [ '<h2 class="error">There is a problem</h2>' ]).
+			  stream nextPutAll: '<ul>'.
+			  aStatus checks do: [ :each |
+					  stream
+						  nextPutAll: (each isOk
+								   ifTrue: [ '<li>✓ <b>' ]
+								   ifFalse: [ '<li class="error">✗ <b>' ]);
+						  nextPutAll: each name asHTMLString;
+						  nextPutAll: '</b><br>';
+						  nextPutAll: each explanation asHTMLString;
+						  nextPutAll: '</li>' ].
+			  stream nextPutAll:
+				  '</ul><h2>Technical record</h2><button type="button" onclick="navigator.clipboard.writeText(document.getElementById(''report'').textContent).then(() => { this.textContent = ''Copied'' })">Copy report</button><pre id="report" class="small">'.
+			  stream
+				  nextPutAll: aStatus report asHTMLString;
+				  nextPutAll: '</pre>' ]
 ]
 
 { #category : 'running' }

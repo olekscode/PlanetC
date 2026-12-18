@@ -32,6 +32,17 @@ PCCoordinatorTest >> createGameWith: aToken [
 ]
 
 { #category : 'running' }
+PCCoordinatorTest >> get: aPath [
+
+	^ ZnClient new
+		  beOneShot;
+		  timeout: 30;
+		  enforceHttpSuccess: false;
+		  get: 'http://127.0.0.1:8750' , aPath;
+		  response
+]
+
+{ #category : 'running' }
 PCCoordinatorTest >> openGamesOf: aLogin password: aPassword [
 	"Answer the codes of the games offered to continue after logging in"
 
@@ -83,7 +94,10 @@ PCCoordinatorTest >> setUp [
 		               ('PLANETC_DATABASE_URL'
 		                -> PCDatabaseRecorderTest databaseUrl).
 		               ('PLANETC_TOKEN_SECRET' -> 'test secret').
-		               ('PLANETC_RELEASE' -> 'test') } asDictionary.
+		               ('PLANETC_RELEASE' -> 'test').
+		               ('PLANETC_BACKUPS_FOLDER'
+		                -> '/nonexistent-planetc-backups').
+		               ('PLANETC_ADDRESS' -> 'localhost') } asDictionary.
 	launcher := PCGameLauncherMock
 		            folder: folder
 		            environment: environment.
@@ -120,6 +134,18 @@ PCCoordinatorTest >> testGameMasterCreatesAGameThatStartsAndIsSaved [
 				 'SELECT g.organisation, g.status, m.login FROM games g JOIN game_masters m ON m.id = g.game_master_id WHERE g.code = '''
 				 , code , '''') records first asArray
 		equals: #( 'Lycée Sainte-Anne' 'open' 'pierre.bommel' )
+]
+
+{ #category : 'tests' }
+PCCoordinatorTest >> testLoggedInGameMasterSeesTheStatusReport [
+
+	| response |
+	response := self get: '/status?token='
+		            ,
+		            (self tokenOf: 'pierre.bommel' password: 'p1')
+			            urlEncoded.
+	self assert: response code equals: 200.
+	self assert: (response contents includesSubstring: 'id="report"')
 ]
 
 { #category : 'tests' }
@@ -162,7 +188,10 @@ PCCoordinatorTest >> testWrongPasswordOrTokenGetsNothing [
 		assert:
 		(database query: 'SELECT count(*) FROM games')
 			firstFieldOfFirstRecord
-		equals: 1
+		equals: 1.
+	self
+		assert: (self get: '/status?token=forged.token') code
+		equals: 403
 ]
 
 { #category : 'running' }

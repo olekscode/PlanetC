@@ -18,13 +18,15 @@ I start the coordinator of Planet C online from the command line, as systemd run
 - `planetc-coordinator` on the command line, with these environment variables, which systemd reads from a file that only the user of the games can read:
   - `PLANETC_DATABASE_URL` and `PLANETC_TOKEN_SECRET`, the same as for the games;
   - `PLANETC_GAMES_FOLDER`, where the settings file of each game and `games.map`, read by Apache, are written;
-  - `PLANETC_COORDINATOR_PORT`, the local port that Apache passes the pages on to.
+  - `PLANETC_COORDINATOR_PORT`, the local port that Apache passes the pages on to;
+  - `PLANETC_BACKUPS_FOLDER` and `PLANETC_ADDRESS`, for the status page.
 - The folder of the image is the release: its name is the name of the release, and its file `versions`, written by the build, gives the commits of `planetc`, `cormas`, `game_server` and the `libraries`, one `key=value` per line.
 
 ```
 PLANETC_DATABASE_URL=psql://planetc:secret@localhost:5432/planetc \
 PLANETC_TOKEN_SECRET=long-random-text \
 PLANETC_GAMES_FOLDER=/var/lib/planetc/games PLANETC_COORDINATOR_PORT=8090 \
+PLANETC_BACKUPS_FOLDER=/var/lib/planetc/backups PLANETC_ADDRESS=planetc.cormas.org \
 pharo --headless PlanetC.image planetc-coordinator
 ```
 "
@@ -58,7 +60,8 @@ PCCoordinatorCommandLineHandler >> activate [
 		saveRelease: release
 		in: (environment at: 'PLANETC_DATABASE_URL').
 	settings := Dictionary new.
-	#( 'PLANETC_DATABASE_URL' 'PLANETC_TOKEN_SECRET' ) do: [ :key |
+	#( 'PLANETC_DATABASE_URL' 'PLANETC_TOKEN_SECRET'
+	   'PLANETC_BACKUPS_FOLDER' 'PLANETC_ADDRESS' ) do: [ :key |
 		settings at: key put: (environment at: key) ].
 	settings at: 'PLANETC_RELEASE' put: release basename.
 	(PCCoordinator
