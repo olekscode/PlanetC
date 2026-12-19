@@ -403,6 +403,7 @@ PCGame >> resolveHouseholdsTurn [
 		at: 'round' put: round;
 		at: 'protected' put: ((model cells select: #isProtected) collect: [ :c | model cells indexOf: c ]) asArray;
 		at: 'newborns' put: model totalNewborns;
+		at: 'biomassBeforeHarvest' put: model biomass;
 		at: 'biomassAfterHarvest' put: model biomassAfterHarvest;
 		at: 'secondsPlayed' put: (DateAndTime now - sessionStartedAt) asSeconds;
 		yourself).

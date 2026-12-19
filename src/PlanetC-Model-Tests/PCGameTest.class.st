@@ -192,7 +192,10 @@ PCGameTest >> testSecondSessionKeepsTheResultsOfTheFirst [
 
 	| results first |
 	self startGameWith: #( 'alice' 'bob' ).
-	self playRound.
+	self proceedTo: 'householdsDone'.
+	game changeMove: #( 1 ) ofHousehold: 1.
+	game changeMove: #( 1 ) ofHousehold: 2.
+	self proceedTo: 'ready'.
 	self assert: game finish equals: 'ok'.
 	self assert: game startSecondSession equals: 'ok'.
 	results := (self connectGameMaster messageOfType: 'state') at:
@@ -202,5 +205,8 @@ PCGameTest >> testSecondSessionKeepsTheResultsOfTheFirst [
 	first := (results at: 'previous') first.
 	self assert: (first at: 'session') equals: 1.
 	self assert: (first at: 'rounds') equals: 1.
-	self assert: ((first at: 'ranger') first at: 'secondsPlayed') >= 0
+	self assert: ((first at: 'ranger') first at: 'secondsPlayed') >= 0.
+	self
+		assert: ((first at: 'ranger') first at: 'biomassBeforeHarvest')
+		equals: model initialBiomassMatrix sum
 ]
