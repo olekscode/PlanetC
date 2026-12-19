@@ -6,6 +6,12 @@ Class {
 	#tag : 'Phases'
 }
 
+{ #category : 'testing' }
+PCRangerPhase >> hasEveryChoice [
+
+	^ done
+]
+
 { #category : 'accessing' }
 PCRangerPhase >> name [
 	^ done

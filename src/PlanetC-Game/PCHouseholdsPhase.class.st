@@ -12,6 +12,12 @@ PCHouseholdsPhase >> accepts: aValue from: aPlayer [
 
 ]
 
+{ #category : 'testing' }
+PCHouseholdsPhase >> hasEveryChoice [
+
+	^ game allRequiredActionsSubmitted
+]
+
 { #category : 'accessing' }
 PCHouseholdsPhase >> name [
 	^ done

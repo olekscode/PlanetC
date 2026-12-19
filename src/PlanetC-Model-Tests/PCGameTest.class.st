@@ -41,6 +41,45 @@ PCGameTest >> connectGameMaster [
 ]
 
 { #category : 'tests' }
+PCGameTest >> testChoicesSentWhenTheTimeIsOverAreAccepted [
+
+	self startGameWith: #( 'alice' ).
+	self connect: 'alice' from: 'phone 1'.
+	self connect: 'rita' from: 'phone 2'.
+	game proceed: 0.
+	(Delay forMilliseconds: 100) wait.
+	server
+		handleData: {
+				('type' -> 'move').
+				('harvesterCells' -> #( 0 7 )) } asDictionary
+		forClient: (self clientNamed: 'alice').
+	self waitForPhase: 'householdsDone'.
+	self
+		assert: (self householdOf: 'alice') harvesters second cell
+		equals: (model cells at: 7).
+
+	self proceedTo: 'ready'.
+	self proceedTo: 'regenerated'.
+	game proceed: 0.
+	(Delay forMilliseconds: 100) wait.
+	server
+		handleData: {
+				('type' -> 'protect').
+				('cells' -> #( 5 )) } asDictionary
+		forClient: (self clientNamed: 'rita').
+	self waitForPhase: 'rangerDone'.
+	self assert: (model cells at: 5) isProtected
+]
+
+{ #category : 'tests' }
+PCGameTest >> testConnectedPhoneThatSendsNothingDoesNotBlockTheGame [
+
+	self startGameWith: #( 'alice' ).
+	self connect: 'alice' from: 'phone 1'.
+	self proceedTo: 'householdsDone'
+]
+
+{ #category : 'tests' }
 PCGameTest >> testCorrectionKeepsThePlaceOfTheHarvestersThatStay [
 	| cells contested alice |
 	self startGameWith: #( 'alice' 'bob' ).

@@ -5,17 +5,6 @@ Class {
 	#package : 'PlanetC-Model-Tests'
 }
 
-{ #category : 'running' }
-PCReconnectionTest >> connect: aName from: aDevice [
-	| ws |
-	ws := CMFakeWebSocket new.
-	ws receive: { 'type' -> 'bonjour'. 'name' -> aName. 'token' -> aDevice. 'gameMaster' -> (aName = '[GM]') } asDictionary.
-	server handleWebSocket: ws.
-	"A fake socket closes once its messages are read"
-	ws instVarNamed: 'connected' put: true.
-	^ ws
-]
-
 { #category : 'as yet unclassified' }
 PCReconnectionTest >> stateOf: aFakeWebSocket [
 	^ (aFakeWebSocket messages select: [ :each | (each at: 'type' ifAbsent: [ '' ]) = 'state' ]) last
@@ -51,6 +40,25 @@ PCReconnectionTest >> testRangerGetsNoResult [
 	state := self stateOf: (self join: 'rita').
 	self assert: (state at: 'role') equals: 'Ranger'.
 	self deny: (state includesKey: 'roundResult')
+]
+
+{ #category : 'tests' }
+PCReconnectionTest >> testRangerTurnStartsWithItsWholeTime [
+	"A phone that is told that no time is left sends its choices at once"
+
+	| ws states |
+	self startGameWith: #( 'alice' ).
+	self playRound.
+	self proceedTo: 'regenerated'.
+	ws := self connect: 'rita' from: 'phone 1'.
+	game proceed: 30.
+	(Delay forMilliseconds: 100) wait.
+	states := ws messages select: [ :each |
+			          (each at: 'type' ifAbsent: [ '' ]) = 'state' and: [
+				          (each at: 'turn') = 'ranger' ] ].
+	self deny: states isEmpty.
+	self assert:
+		(states allSatisfy: [ :each | (each at: 'secondsLeft') >= 29 ])
 ]
 
 { #category : 'tests' }

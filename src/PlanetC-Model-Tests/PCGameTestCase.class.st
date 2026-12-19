@@ -15,7 +15,8 @@ I am the superclass of the tests that play a game of Planet C, from the lobby to
 
 ## Public API and Key Messages
 
-- `join:` connects a player, or connects them again.
+- `join:` connects a player, or connects them again. Their phone disconnects at once.
+- `connect:from:` connects the phone of a player and keeps it connected.
 - `startGameWith:` starts a game with these families and a park manager called rita.
 - `proceedTo:` goes to the next step and waits for a phase.
 - `playRound` plays the first round until its results are shown.
@@ -47,6 +48,23 @@ PCGameTestCase class >> isAbstract [
 PCGameTestCase >> clientNamed: aName [
 
 	^ server clients detect: [ :each | each name = aName ]
+]
+
+{ #category : 'playing' }
+PCGameTestCase >> connect: aName from: aDevice [
+	"Connect a phone that stays connected, unlike join:"
+
+	| ws |
+	ws := CMFakeWebSocket new.
+	ws receive: {
+			('type' -> 'bonjour').
+			('name' -> aName).
+			('token' -> aDevice).
+			('gameMaster' -> (aName = '[GM]')) } asDictionary.
+	server handleWebSocket: ws.
+	"A fake socket closes once its messages are read"
+	ws instVarNamed: 'connected' put: true.
+	^ ws
 ]
 
 { #category : 'testing' }

@@ -444,10 +444,12 @@ PCGame >> saveData: aBlock [
 
 { #category : 'accessing' }
 PCGame >> secondsLeft [
-	"The seconds left in the turn that is open, or 0 between turns"
+	"The seconds left in the turn that is open, or 0 between turns. Rounded up, so that no phone sends its choices before the time is over"
 
 	^ (self phase = 'rangerTurn' or: [ self phase = 'householdsTurn' ])
-		  ifTrue: [ (turnEndsAt - DateAndTime now) asSeconds max: 0 ]
+		  ifTrue: [
+			  ((turnEndsAt - DateAndTime now) asMilliSeconds / 1000) ceiling
+				  max: 0 ]
 		  ifFalse: [ 0 ]
 ]
 
@@ -507,7 +509,10 @@ PCGame >> startHouseholdsTurn: aPhase [
 
 { #category : 'game flow' }
 PCGame >> startRangerTurn: aPhase [
+
 	self saveData: [ recorder rangerTurnStarted: turnSeconds ].
+	"The new round is already sent with the time left"
+	turnEndsAt := DateAndTime now + turnSeconds seconds.
 	self beginNextRound.
 	self waitForRangerTurn: aPhase
 ]
@@ -552,6 +557,7 @@ PCGame >> stateFor: aClient [
 		at: 'type' put: 'state';
 		at: 'role' put: aClient role roleName;
 		at: 'phase' put: phase;
+		at: 'session' put: session;
 		at: 'harvesterCount' put: (isHousehold ifTrue: [ household harvesters size ] ifFalse: [ 0 ]);
 		at: 'round' put: ((#('newBiomass' 'rangerTurn' 'rangerDone' 'householdsTurn' 'householdsDone') includes: phase)
 			ifTrue: [ step ]
@@ -603,6 +609,19 @@ PCGame >> stateFor: aClient [
 ]
 
 { #category : 'game flow' }
+PCGame >> waitForChoicesOf: aPhase [
+	"Wait until every connected player of the turn has sent their choices. When the time is over, their phones send the choices made so far, so wait up to 3 more seconds for them"
+
+	[ DateAndTime now < turnEndsAt and: [ aPhase hasEveryChoice not ] ]
+		whileTrue: [ (Delay forMilliseconds: 500) wait ].
+	[
+		DateAndTime now < (turnEndsAt + 3 seconds) and: [
+				aPhase hasEveryChoice not and: [
+					(server playersOf: aPhase roles first) anySatisfy: #isConnected ] ] ]
+		whileTrue: [ (Delay forMilliseconds: 100) wait ]
+]
+
+{ #category : 'game flow' }
 PCGame >> waitForHouseholdsTurn: aPhase [
 	"Announce the turn of the families, and end it when its time is over or when every connected family has moved"
 
@@ -610,7 +629,7 @@ PCGame >> waitForHouseholdsTurn: aPhase [
 	seconds := turnSeconds.
 	round := self cormasModel currentStep.
 	turnEndsAt := DateAndTime now + seconds seconds.
-	[ [ | waited |
+	[ [
 		server broadcast: (Dictionary new
 			at: 'type' put: 'turn';
 			at: 'round' put: round;
@@ -619,10 +638,7 @@ PCGame >> waitForHouseholdsTurn: aPhase [
 			yourself).
 
 		server publishState.
-		waited := 0.
-		[ waited < (seconds * 1000) and: [ self allRequiredActionsSubmitted not ] ] whileTrue: [
-			(Delay forMilliseconds: 500) wait.
-			waited := waited + 500 ].
+		self waitForChoicesOf: aPhase.
 		aPhase finishTurn.
 		server broadcast: (Dictionary new
 			at: 'type' put: 'turnEnded';
@@ -645,7 +661,7 @@ PCGame >> waitForRangerTurn: aPhase [
 	seconds := turnSeconds.
 	round := self cormasModel currentStep.
 	turnEndsAt := DateAndTime now + seconds seconds.
-	[ [ | waited |
+	[ [
 		server broadcast: (Dictionary new
 			at: 'type' put: 'turn';
 			at: 'round' put: round;
@@ -653,10 +669,7 @@ PCGame >> waitForRangerTurn: aPhase [
 			at: 'seconds' put: seconds;
 			yourself).
 		self broadcastState.
-		waited := 0.
-		[ waited < (seconds * 1000) and: [ aPhase canProceed not ] ] whileTrue: [
-			(Delay forMilliseconds: 500) wait.
-			waited := waited + 500 ].
+		self waitForChoicesOf: aPhase.
 		server broadcast: (Dictionary new
 			at: 'type' put: 'turnEnded';
 			at: 'round' put: round;
