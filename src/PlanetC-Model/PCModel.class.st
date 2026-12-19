@@ -144,7 +144,7 @@ PCModel >> installAdultBirds [
 
 { #category : 'accessing' }
 PCModel >> maxSteps [
-	<parameterIntegerMin: 5 max: 10 default: 5 >
+	<parameterIntegerMin: 5 max: 10 default: 10 >
 	^ maxSteps
 ]
 

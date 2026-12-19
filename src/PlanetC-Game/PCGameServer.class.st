@@ -165,6 +165,7 @@ PCGameServer >> handleGameMasterRequest: aDictionary from: aClient [
 	type = 'gmLogin' ifTrue: [
 		aClient name = '[GM]' ifFalse: [ ^ self acceptProjection: aClient ].
 		aClient role: PCGameMasterRole.
+		game catchUp: aClient.
 		^ aClient sendMessage: (Dictionary new
 			at: 'type' put: 'gmAccepted';
 			at: 'addresses' put: self localNetworkAddresses;

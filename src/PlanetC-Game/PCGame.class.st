@@ -10,7 +10,8 @@ Class {
 		'finished',
 		'session',
 		'turnSeconds',
-		'previousSessions'
+		'previousSessions',
+		'sessionStartedAt'
 	],
 	#category : 'PlanetC-Game',
 	#package : 'PlanetC-Game'
@@ -88,19 +89,10 @@ PCGame >> broadcastHarvesters [
 
 { #category : 'broadcast' }
 PCGame >> broadcastMoves [
-	| model message |
-	model := self cormasModel.
+	| message |
 	message := Dictionary new
 		at: 'type' put: 'gmMoves';
-		at: 'households' put: (model households asArray withIndexCollect: [ :household :index |
-			Dictionary new
-				at: 'index' put: index;
-				at: 'name' put: (server nameFor: household);
-				at: 'cells' put: (household harvesters collect: [ :harvester |
-					harvester isSituated
-						ifTrue: [ model cells indexOf: harvester cell ]
-						ifFalse: [ 0 ] ]);
-				yourself ]);
+		at: 'households' put: self moves;
 		yourself.
 	(server clients select: [ :c | c role = PCGameMasterRole ])
 		do: [ :c | c sendMessage: message ]
@@ -182,8 +174,7 @@ PCGame >> canStart [
 PCGame >> catchUp: aClient [
 	(self phase = 'lobby'
 		or: [ aClient hasRole not
-		or: [ aClient role = PCGameMasterRole
-		or: [ aClient isConnected not ] ] ]) ifTrue: [ ^ self ].
+		or: [ aClient isConnected not ] ]) ifTrue: [ ^ self ].
 	[ aClient sendMessage: (self stateFor: aClient) ]
 		on: Error
 		do: [ :e | Transcript crShow: 'Could not send the state to ', aClient name printString, ': ', e messageText ]
@@ -271,6 +262,23 @@ PCGame >> move: cellIds for: aHousehold [
 	server publishState.
 	self refreshCormasUI
 
+]
+
+{ #category : 'broadcast' }
+PCGame >> moves [
+	"The cell of each harvester of each family, or 0 when it is not placed"
+
+	| model |
+	model := self cormasModel.
+	^ model households asArray withIndexCollect: [ :household :index |
+		Dictionary new
+			at: 'index' put: index;
+			at: 'name' put: (server nameFor: household);
+			at: 'cells' put: (household harvesters collect: [ :harvester |
+				harvester isSituated
+					ifTrue: [ model cells indexOf: harvester cell ]
+					ifFalse: [ 0 ] ]);
+			yourself ]
 ]
 
 { #category : 'initialization' }
@@ -396,6 +404,7 @@ PCGame >> resolveHouseholdsTurn [
 		at: 'protected' put: ((model cells select: #isProtected) collect: [ :c | model cells indexOf: c ]) asArray;
 		at: 'newborns' put: model totalNewborns;
 		at: 'biomassAfterHarvest' put: model biomassAfterHarvest;
+		at: 'secondsPlayed' put: (DateAndTime now - sessionStartedAt) asSeconds;
 		yourself).
 	self incrementCurrentTimeStep.
 	model removeDestroyedEntities.
@@ -494,6 +503,7 @@ PCGame >> startGame [
 	self cormasModel nbFamilies: (server playersOf: PCHouseHoldRole) size.
 	super startGame.
 	server assignAgents.
+	sessionStartedAt := DateAndTime now.
 	self startRounds.
 	self saveData: [ recorder saveGame: self ].
 	self broadcastState.
@@ -528,6 +538,7 @@ PCGame >> startSecondSession [
 	householdsWithMove := Set new.
 	server assignAgents.
 	session := 2.
+	sessionStartedAt := DateAndTime now.
 	recorder newSession.
 	rounds := OrderedCollection new.
 	self startRounds.
@@ -586,6 +597,13 @@ PCGame >> stateFor: aClient [
 				at: 'others' put: (hidden ifTrue: [ 0 ] ifFalse: [ here size - mine ]);
 				yourself ]) asArray;
 		yourself.
+
+	aClient role = PCGameMasterRole ifTrue: [
+		^ state
+			at: 'maxRounds' put: model maxSteps;
+			at: 'moves' put: self moves;
+			at: 'results' put: self resultsMessage;
+			yourself ].
 
 	"Game over: the final tables"
 		finished ifTrue: [

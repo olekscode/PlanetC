@@ -154,6 +154,29 @@ PCGameTest >> testGameMasterPageThatConnectsDuringATurnLearnsTheTimeLeft [
 ]
 
 { #category : 'tests' }
+PCGameTest >> testGameMasterPageThatConnectsGetsThePositionsAndTheResults [
+
+	| state family |
+	self startGameWith: #( 'alice' 'bob' ).
+	self proceedTo: 'householdsDone'.
+	game changeMove: #( 0 7 ) ofHousehold: 2.
+	state := self connectGameMaster messageOfType: 'state'.
+	self assert: (state at: 'phase') equals: 'householdsDone'.
+	self assert: (((state at: 'moves') at: 2) at: 'name') equals: 'bob'.
+	self
+		assert: ((((state at: 'moves') at: 2) at: 'cells') first: 3)
+		equals: #( 0 7 0 ).
+
+	self proceedTo: 'ready'.
+	state := self connectGameMaster messageOfType: 'state'.
+	family := ((state at: 'results') at: 'families') second.
+	self assert: (family at: 'name') equals: 'bob'.
+	self
+		assert: (family at: 'gains')
+		equals: (self householdOf: 'bob') gains asArray
+]
+
+{ #category : 'tests' }
 PCGameTest >> testRoundsAreSavedByTheRecorderOfTheGame [
 	| folder |
 	folder := FileSystem memory root.
@@ -162,4 +185,22 @@ PCGameTest >> testRoundsAreSavedByTheRecorderOfTheGame [
 	self startGameWith: #( 'alice' ).
 	self playRound.
 	self assert: (folder / 'cell_states.csv') contents lines size equals: model cells size + 1
+]
+
+{ #category : 'tests' }
+PCGameTest >> testSecondSessionKeepsTheResultsOfTheFirst [
+
+	| results first |
+	self startGameWith: #( 'alice' 'bob' ).
+	self playRound.
+	self assert: game finish equals: 'ok'.
+	self assert: game startSecondSession equals: 'ok'.
+	results := (self connectGameMaster messageOfType: 'state') at:
+		           'results'.
+	self assert: (results at: 'session') equals: 2.
+	self assert: (results at: 'rounds') equals: 0.
+	first := (results at: 'previous') first.
+	self assert: (first at: 'session') equals: 1.
+	self assert: (first at: 'rounds') equals: 1.
+	self assert: ((first at: 'ranger') first at: 'secondsPlayed') >= 0
 ]
