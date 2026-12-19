@@ -121,6 +121,20 @@ PCGameServer >> client: newClient canReplace: oldClient [
 		or: [ game isInLobby not and: [ self players includes: oldClient ] ]
 ]
 
+{ #category : 'closing' }
+PCGameServer >> closeGame [
+	"End the game for good and open a new one, which the same page of the game master controls. The players leave, and join the new game if they want"
+
+	game phase = 'ended' ifFalse: [ ^ 'notReady' ].
+	self tellGameClosedTo: self players.
+	mutex critical: [
+			self players do: [ :each |
+					clients removeKey: each name.
+					[ each disconnect ] onErrorDo: [ :e | self log: e ] ] ].
+	game newGame.
+	^ 'ok'
+]
+
 { #category : 'accessing' }
 PCGameServer >> enlargeSendBuffer [
 	"Let a whole file fit in the buffer of a connection. When the buffer is full, Pharo tries to send again without a pause, so one slow phone would block the rest of the image"
@@ -232,6 +246,7 @@ PCGameServer >> handleGameMasterRequest: aDictionary from: aClient [
 	type = 'gmNextSession' ifTrue: [
 		^ answer value: ([ game startSecondSession ] on: Error do: [ :e | e messageText ]) ].
 	type = 'gmFinish' ifTrue: [ ^ answer value: game finish ].
+	(type = 'gmClose' and: [ aClient role = PCGameMasterRole ]) ifTrue: [ ^ answer value: self closeGame ].
 
 	type = 'gmShowCharts' ifTrue: [
 		^ self broadcast: (game resultsMessage at: 'type' put: 'charts'; yourself) ].
@@ -393,4 +408,14 @@ PCGameServer >> startOn: aPortNumber [
 	self isRunning ifTrue: [ self error: 'Already running!' ].
 	game newGame.
 	self serveOn: aPortNumber
+]
+
+{ #category : 'closing' }
+PCGameServer >> tellGameClosedTo: someClients [
+	"Tell the pages that the game is over for good. Without this message, a page that loses its connection tries to come back"
+
+	someClients
+		select: #isConnected
+		thenDo: [ :each |
+		each sendMessage: { ('type' -> 'gameClosed') } asDictionary ]
 ]

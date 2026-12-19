@@ -177,6 +177,37 @@ PCGameTest >> testGameMasterPageThatConnectsGetsThePositionsAndTheResults [
 ]
 
 { #category : 'tests' }
+PCGameTest >> testGameOverSendsThePlayersAwayAndOpensANewGame [
+
+	| phone close results |
+	self startGameWith: #( 'alice' 'bob' ).
+	phone := self connect: 'alice' from: 'phone'.
+	self connectGameMaster.
+	close := [
+		         server
+			         handleData: { ('type' -> 'gmClose') } asDictionary
+			         forClient: (self clientNamed: '[GM]') ].
+	self playRound.
+	close value.
+	self assert: game phase equals: 'ready'.
+	self deny: (phone types includes: 'gameClosed').
+	game finish.
+	close value.
+	self assert: (phone types includes: 'gameClosed').
+	self assert: game phase equals: 'lobby'.
+	self assertEmpty: server players.
+	self startGameWith: #( 'carol' ).
+	self playRound.
+	results := (self connectGameMaster messageOfType: 'state') at:
+		           'results'.
+	self
+		assert:
+		((results at: 'families') collect: [ :each | each at: 'name' ])
+		equals: #( 'carol' ).
+	self assertEmpty: (results at: 'previous')
+]
+
+{ #category : 'tests' }
 PCGameTest >> testProjectionOpenedLaterShowsWhatTheGameMasterShows [
 
 	| shown projection |

@@ -91,20 +91,14 @@ PCOnlineGameServer >> clientRegistered: aClient [
 	super clientRegistered: aClient
 ]
 
-{ #category : 'requests' }
-PCOnlineGameServer >> handleGameMasterRequest: aDictionary from: aClient [
-	"Also gmClose, which closes the game as a forgotten one closes. Only the game master page may send it: its login token was checked when it connected"
+{ #category : 'closing' }
+PCOnlineGameServer >> closeGame [
+	"Close the game as a forgotten one closes, in its own process, because it waits until everything is saved"
 
-	((aDictionary at: 'type') = 'gmClose' and: [
-		 aClient name = '[GM]' and: [ aClient role = PCGameMasterRole ] ])
-		ifTrue: [
-				aClient sendMessage: {
-						('type' -> 'gmClose').
-						('result' -> 'closing') } asDictionary.
-				^ closeAction
-					  forkAt: Processor userBackgroundPriority
-					  named: 'Planet C game closed by its game master' ].
-	^ super handleGameMasterRequest: aDictionary from: aClient
+	closeAction
+		forkAt: Processor userBackgroundPriority
+		named: 'Planet C game closed by its game master'.
+	^ 'closing'
 ]
 
 { #category : 'activity' }

@@ -277,9 +277,12 @@ PCGameProcessTest >> testOnlyTheCreatorOrAnAdministratorActsAsTheGameMaster [
 { #category : 'tests' }
 PCGameProcessTest >> testOnlyTheGameMasterClosesTheGame [
 
-	| server deadline |
+	| server deadline phone |
 	server := process game server.
-	server handleWebSocket: (CMFakeWebSocket sayingBonjour: 'alice').
+	phone := CMFakeWebSocket sayingBonjour: 'alice'.
+	server handleWebSocket: phone.
+	"A fake socket closes once its messages are read"
+	phone instVarNamed: 'connected' put: true.
 	self connectGameMasterFrom: 'laptop'.
 	server
 		receive: { ('type' -> 'gmClose') } asDictionary
@@ -293,6 +296,7 @@ PCGameProcessTest >> testOnlyTheGameMasterClosesTheGame [
 	[ closed or: [ DateAndTime now > deadline ] ] whileFalse: [
 		(Delay forMilliseconds: 20) wait ].
 	self assert: closed.
+	self assert: (phone types includes: 'gameClosed').
 	self deny: settingsFile exists.
 	self
 		assert: (database query:

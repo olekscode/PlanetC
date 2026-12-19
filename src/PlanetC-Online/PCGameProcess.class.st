@@ -5,7 +5,7 @@ I am one game of Planet C online, run in its own Pharo process on the server. Th
 
 - I set up a game from my settings file and the environment: its `PCOnlineGameServer`, and its `PCDatabaseRecorder` saving through a `PCDatabaseSaver`. When the file of the game exists, I continue the game it holds, which an earlier process of the game wrote before it crashed or was stopped, and I start again a turn that was open, with its full time.
 - I start the game server and the saving, and I stop them. I write the whole game to its file (`K7M2.fuel`, a Fuel snapshot) each time it changes.
-- I close a forgotten game, after 24 hours without activity, or a game whose game master asks for it: I stop serving it, mark it closed in the database, delete my settings file and the file of the game so that the coordinator forgets the game, wait until everything is saved, and tell whoever started me.
+- I close a forgotten game, after 24 hours without activity, or a game whose game master asks for it: I mark it closed in the database, wait until everything is saved, delete my settings file and the file of the game so that the coordinator forgets the game, tell its pages that it is over, stop serving it, and tell whoever started me.
 
 ## Collaborators:
 
@@ -74,15 +74,14 @@ PCGameProcess class >> fromFile: aFile environment: anEnvironment [
 
 { #category : 'running' }
 PCGameProcess >> close [
-	"End the game: stop serving it, delete its files so that the coordinator forgets it and no process continues it, mark it closed in the database, and stop once everything is saved"
+	"End the game: mark it closed in the database, and once everything is saved, delete its files so that the coordinator forgets it and no process continues it, tell its pages, and stop"
 
-	game server
-		whenChangedDo: [ ];
-		stop.
-	writing critical: [ gameFile ensureDelete ].
-	file ensureDelete.
 	recorder closeGame.
 	saver saveAllPending.
+	game server whenChangedDo: [ ].
+	writing critical: [ gameFile ensureDelete ].
+	file ensureDelete.
+	game server tellGameClosedTo: game server clients.
 	self stop.
 	whenClosed value
 ]
