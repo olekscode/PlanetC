@@ -3,7 +3,8 @@ Class {
 	#superclass : 'CMGameServer',
 	#instVars : [
 		'agents',
-		'game'
+		'game',
+		'shown'
 	],
 	#classVars : [
 		'PagesFolder'
@@ -39,6 +40,7 @@ PCGameServer class >> web: aFileName [
 { #category : 'projection' }
 PCGameServer >> acceptProjection: aClient [
 	(self isProjection: aClient) ifFalse: [ ^ self ].
+	self sendShownTo: aClient.
 	aClient sendMessage: (Dictionary new
 		at: 'type' put: 'gmAccepted';
 		at: 'addresses' put: self localNetworkAddresses;
@@ -234,6 +236,11 @@ PCGameServer >> handleGameMasterRequest: aDictionary from: aClient [
 	type = 'gmShowCharts' ifTrue: [
 		^ self broadcast: (game resultsMessage at: 'type' put: 'charts'; yourself) ].
 
+	type = 'gmShow' ifTrue: [
+		shown := aDictionary at: 'shown'.
+		^ self clients
+			select: [ :each | (self isProjection: each) and: [ each isConnected ] ]
+			thenDo: [ :each | self sendShownTo: each ] ].
 	type = 'gmShowQr' ifTrue: [ ^ self broadcast: (Dictionary new at: 'type' put: 'showQr'; at: 'show' put: (aDictionary at: 'show'); yourself) ].
 	type = 'gmShowTab' ifTrue: [ ^ self broadcast: (Dictionary new at: 'type' put: 'showTab'; at: 'tab' put: (aDictionary at: 'tab'); yourself) ].
 	type = 'gmShowBirds' ifTrue: [ ^ self broadcast: (Dictionary new at: 'type' put: 'showBirds'; at: 'show' put: (aDictionary at: 'show'); yourself) ].
@@ -252,7 +259,8 @@ PCGameServer >> householdClients [
 { #category : 'initialization' }
 PCGameServer >> initialize [
 	super initialize.
-	agents := Dictionary new
+	agents := Dictionary new.
+	shown := Dictionary new
 ]
 
 { #category : 'projection' }
@@ -342,6 +350,15 @@ PCGameServer >> playersOf: aRole [
 PCGameServer >> refuses: aClient [
 	^ aClient name = '[GM]'
 		and: [ (aClient handshake at: 'gameMaster' ifAbsent: [ false ]) ~= true ]
+]
+
+{ #category : 'projection' }
+PCGameServer >> sendShownTo: aClient [
+	"Tell the projection what the game master's page shows: the QR code or the players, the address to join, the animals"
+
+	aClient sendMessage: {
+			('type' -> 'gmShow').
+			('shown' -> shown) } asDictionary
 ]
 
 { #category : 'accessing' }

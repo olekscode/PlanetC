@@ -172,13 +172,18 @@ PCGame >> canStart [
 
 { #category : 'game flow' }
 PCGame >> catchUp: aClient [
-	(self phase = 'lobby'
-		or: [ aClient hasRole not
-		or: [ aClient isConnected not ] ]) ifTrue: [ ^ self ].
+	"Send the state of the game to a player, the game master or the projection"
+
+	| isWatching |
+	isWatching := aClient hasRole or: [ server isProjection: aClient ].
+	(self phase = 'lobby' or: [
+		 isWatching not or: [ aClient isConnected not ] ]) ifTrue: [ ^ self ].
 	[ aClient sendMessage: (self stateFor: aClient) ]
 		on: Error
-		do: [ :e | Transcript crShow: 'Could not send the state to ', aClient name printString, ': ', e messageText ]
-
+		do: [ :e |
+				Transcript crShow:
+					'Could not send the state to ' , aClient name printString , ': '
+					, e messageText ]
 ]
 
 { #category : 'accessing' }

@@ -177,6 +177,47 @@ PCGameTest >> testGameMasterPageThatConnectsGetsThePositionsAndTheResults [
 ]
 
 { #category : 'tests' }
+PCGameTest >> testProjectionOpenedLaterShowsWhatTheGameMasterShows [
+
+	| shown projection |
+	shown := { ('animals' -> true) } asDictionary.
+	self connectGameMaster.
+	server
+		handleData: {
+				('type' -> 'gmShow').
+				('shown' -> shown) } asDictionary
+		forClient: (self clientNamed: '[GM]').
+	projection := self connect: '[Projection]' from: 'laptop'.
+	server
+		handleData: { ('type' -> 'gmLogin') } asDictionary
+		forClient: (self clientNamed: '[Projection]').
+	self
+		assert: ((projection messageOfType: 'gmShow') at: 'shown')
+		equals: shown
+]
+
+{ #category : 'tests' }
+PCGameTest >> testProjectionShowsThePositionsOnlyOnceTheyArePublic [
+
+	| harvestersShown state |
+	harvestersShown := [
+		                   state := (self
+			                             connect: '[Projection]'
+			                             from: 'laptop') messageOfType: 'state'.
+		                   (state at: 'harvesters')
+			                   inject: 0
+			                   into: [ :sum :each | sum + (each at: 'others') ] ].
+	self startGameWith: #( 'alice' 'bob' ).
+	self proceedTo: 'householdsDone'.
+	game changeMove: #( 0 7 ) ofHousehold: 2.
+	self assert: harvestersShown value equals: 0.
+	self deny: (state includesKey: 'moves').
+	self proceedTo: 'ready'.
+	self assert: harvestersShown value > 0.
+	self deny: (state includesKey: 'results')
+]
+
+{ #category : 'tests' }
 PCGameTest >> testRoundsAreSavedByTheRecorderOfTheGame [
 	| folder |
 	folder := FileSystem memory root.
