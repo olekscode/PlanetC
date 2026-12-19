@@ -135,7 +135,7 @@ PCCoordinatorTest >> tearDown [
 ]
 
 { #category : 'tests' }
-PCCoordinatorTest >> testFullTestPlaysARoundThenDeletesItsGame [
+PCCoordinatorTest >> testFullTestPlaysBothSessionsThenDeletesItsGame [
 
 	| lastRound roundBefore check |
 	lastRound := [
@@ -149,7 +149,7 @@ PCCoordinatorTest >> testFullTestPlaysARoundThenDeletesItsGame [
 		          (PCGameMaster login: 'oleksandr.zaitsev' isAdmin: true))
 		         run.
 	self assert: check isOk description: check explanation.
-	self assert: lastRound value > roundBefore.
+	self assert: lastRound value - roundBefore equals: 10.
 	self assertEmpty: coordinator runningGames.
 	self
 		assert: (database query:
@@ -231,17 +231,24 @@ PCCoordinatorTest >> testLoginGivesTheOpenGames [
 ]
 
 { #category : 'tests' }
-PCCoordinatorTest >> testOnlyALoggedInGameMasterGetsTheEchoOfTheBrowserCheck [
+PCCoordinatorTest >> testOnlyALoggedInGameMasterCanRunTheBrowserCheck [
 
-	| echo |
+	| token speed echo |
+	token := (self tokenOf: 'pierre.bommel' password: 'p1') urlEncoded.
+	speed := [ :aToken |
+		         ZnClient new
+			         beOneShot;
+			         get: 'http://127.0.0.1:8750/speed?token=' , aToken;
+			         response ].
+	self assert: (speed value: 'forged.token') code equals: 403.
+	self assert: (speed value: token) contents size equals: 10000000.
 	self
 		should: [
 			ZnWebSocket to:
 			'ws://127.0.0.1:8750/echo?token=forged.token' asZnUrl ]
 		raise: ZnWebSocketFailed.
-	echo := ZnWebSocket to: ('ws://127.0.0.1:8750/echo?token='
-		         , (self tokenOf: 'pierre.bommel' password: 'p1') urlEncoded)
-			        asZnUrl.
+	echo := ZnWebSocket to:
+	        ('ws://127.0.0.1:8750/echo?token=' , token) asZnUrl.
 	[
 		echo sendMessage: 'ping 1'.
 		self assert: echo readMessage equals: 'ping 1' ] ensure: [

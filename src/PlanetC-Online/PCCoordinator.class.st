@@ -4,7 +4,7 @@ I am the home page of Planet C online, where game masters log in, create a game 
 ## Responsibility:
 
 - I serve the home page from the pages folder (`PCGameServer class>>pagesFolder:`) at `/home`, and answer its requests with JSON: `/login` and `/open-games` give a token and the open games of the game master (all of them for an administrator), `/games` creates a game and gives the address of its page.
-- I show the status of the server to any logged-in game master, at `/status`, and run a full test when its form is sent. This page has its own login form, so that it works when the pages folder is broken. At `/echo` I send back the messages of the WebSocket of the browser check, for a logged-in game master.
+- I show the status of the server to any logged-in game master, at `/status`, and run a full test when its form is sent. This page has its own login form, so that it works when the pages folder is broken. For its browser check, a logged-in game master gets 10 MB to download at `/speed`, and the messages of a WebSocket sent back at `/echo`.
 - I create a game: I store it in the database with a new code, choose a free port, write its settings file, start it through my launcher and wait until it answers. The address of its page has the token after the `#`.
 - I write `games.map`, the code and port of each running game, which Apache reads as a `RewriteMap` to pass `/g/<code>/` on to the game.
 
@@ -383,6 +383,16 @@ PCCoordinator >> showStatus: aRequest [
 		  status: 200
 ]
 
+{ #category : 'requests' }
+PCCoordinator >> speed: aRequest [
+	"Answer 10 MB, whose download the browser check of the status page times, to a logged-in game master"
+
+	[ tokens gameMasterFrom: (self tokenOf: aRequest) ]
+		on: PCLoginRefused
+		do: [ ^ self json: Dictionary new status: 403 ].
+	^ ZnResponse ok: (ZnEntity bytes: (ByteArray new: 10000000))
+]
+
 { #category : 'games' }
 PCCoordinator >> startGameOf: aGameMaster with: fields [
 	"Store a new game, write its settings, start its process and wait until it answers. Answer its code, or an empty string if it did not answer"
@@ -432,7 +442,8 @@ PCCoordinator >> startOn: aPortNumber [
 		map: '/status'
 		to: [ :request :response |
 			mutex critical: [ self showStatus: request ] ];
-		map: '/echo' to: [ :request :response | self echo: request ].
+		map: '/echo' to: [ :request :response | self echo: request ];
+		map: '/speed' to: [ :request :response | self speed: request ].
 	server := (ZnServer on: aPortNumber)
 		          bindingAddress: NetNameResolver loopBackAddress;
 		          delegate: dispatcher;

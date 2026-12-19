@@ -228,7 +228,7 @@ PCStatusPage >> pageOf: aStatus token: aToken [
 	^ self page: 'dashboard' with: [ :stream |
 			  stream
 			  <<
-			  '<header><p class="logo">Planet C</p><h1>Status of the server</h1></header><main>'.
+			  '<header><p class="logo">Planet C</p><h1>Status of the server</h1><a class="button" href="home">Back to games</a></header><main>'.
 			  self verdictOf: aStatus on: stream.
 			  aStatus hasFullTest ifTrue: [
 				  self fullTestOf: aStatus on: stream ].
@@ -278,13 +278,40 @@ PCStatusPage >> resourcesOf: aStatus on: aStream [
 
 { #category : 'private' }
 PCStatusPage >> script [
-	"Send a message every 2 seconds on the WebSocket of /echo for a minute, and tell whether every one came back"
+	"Time a download from /speed for at most 5 seconds. Then send a message every 2 seconds on the WebSocket of /echo for a minute, and tell whether every one came back"
 
 	^ '<script>
-function checkBrowser(button) {
+async function downloadSpeed(token) {
+  const response = await fetch("speed?token=" + token, { cache: "no-store", signal: AbortSignal.timeout(20000) });
+  if (!response.ok) throw new Error("refused");
+  const reader = response.body.getReader();
+  const start = performance.now();
+  let bytes = 0, seconds = 0;
+  while (seconds < 5) {
+    const { done, value } = await reader.read();
+    seconds = (performance.now() - start) / 1000;
+    if (done) break;
+    bytes += value.length;
+  }
+  reader.cancel();
+  const speed = bytes * 8 / 1000000 / seconds;
+  return speed.toFixed(speed < 10 ? 1 : 0) + " Mbit/s";
+}
+
+async function checkBrowser(button) {
   const out = document.getElementById("browser");
   const progress = document.getElementById("browser-progress");
-  const url = new URL("echo?token=" + encodeURIComponent(button.dataset.token), location.href);
+  const token = encodeURIComponent(button.dataset.token);
+  button.disabled = true;
+  out.className = "";
+  out.textContent = "Measuring the speed...";
+  let speed;
+  try {
+    speed = "Download speed: " + await downloadSpeed(token) + ".";
+  } catch (error) {
+    speed = "The download speed could not be measured.";
+  }
+  const url = new URL("echo?token=" + token, location.href);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   let opened = false, done = false, sent = 0, answered = 0, timer;
   const end = (ok, text) => {
@@ -295,13 +322,11 @@ function checkBrowser(button) {
     button.disabled = false;
     progress.hidden = true;
     out.className = ok ? "ok" : "problem";
-    out.textContent = (ok ? "✓ " : "✗ ") + text;
+    out.textContent = (ok ? "✓ " : "✗ ") + text + " " + speed;
   };
-  button.disabled = true;
   progress.hidden = false;
   progress.value = 0;
-  out.className = "";
-  out.textContent = "Checking...";
+  out.textContent = speed + " Checking the connection...";
   const ws = new WebSocket(url);
   ws.onopen = () => {
     opened = true;
@@ -314,7 +339,7 @@ function checkBrowser(button) {
       sent++;
       ws.send("ping " + sent);
       progress.value = sent;
-      out.textContent = "Checking... " + answered + " of " + sent + " messages came back.";
+      out.textContent = speed + " Checking the connection... " + answered + " of " + sent + " messages came back.";
     }, 2000);
   };
   ws.onmessage = () => { answered++; };
@@ -346,10 +371,10 @@ PCStatusPage >> testsWith: aToken on: aStream [
 
 	aStream
 		<<
-			'<section><h2>Test before a game</h2><div class="cards two"><article class="card test"><h3>The server</h3><p>Plays round 1 of a test game with pretend players, then deletes it. It takes about 10 seconds.</p><form method="post" action="status" onsubmit="const button = this.querySelector(''button''); button.disabled = true; button.textContent = ''Running the full test...''"><input type="hidden" name="token" value="';
+			'<section><h2>Test before a game</h2><div class="cards two"><article class="card test"><h3>The server</h3><p>Plays a complete test game with pretend players, 2 sessions of 5 rounds, then deletes it. It takes about 30 seconds.</p><form method="post" action="status" onsubmit="const button = this.querySelector(''button''); button.disabled = true; button.textContent = ''Running the full test...''"><input type="hidden" name="token" value="';
 		<< aToken asHTMLString;
 		<<
-			'"><button type="submit">Run a full test</button></form></article><article class="card test"><h3>This browser</h3><p id="browser">Keeps a connection to the server open for one minute, as a game does. Run it on the Wi-Fi of the venue.</p><progress id="browser-progress" max="30" value="0" hidden></progress><button type="button" data-token="';
+			'"><button type="submit">Run a full test</button></form></article><article class="card test"><h3>This browser</h3><p id="browser">Measures the speed of the internet here, then keeps a connection to the server open for one minute, as a game does. Run it on the Wi-Fi of the venue.</p><progress id="browser-progress" max="30" value="0" hidden></progress><button type="button" data-token="';
 		<< aToken asHTMLString;
 		<<
 			'" onclick="checkBrowser(this)">Check this browser</button></article></div></section>'

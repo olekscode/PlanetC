@@ -1,16 +1,16 @@
 "
-I play round 1 of a real game of Planet C online, as a game master, two families and a park manager would, then close the game and delete it. I tell whether the whole chain works: the coordinator, a game started like any other, its WebSocket, the rules of a round and the saving to the database.
+I play both sessions of a real game of Planet C online, as a game master, two families and a park manager would, then close the game and delete it. I tell whether the whole chain works: the coordinator, a game started like any other, its WebSocket, the rules of a round and the saving to the database.
 
 ## Responsibility:
 
-- I create a test game through the coordinator (type of business ""Test""), connect a pretend game master page and three pretend players to its WebSocket, give the roles, start, and play round 1: the families move their harvesters, the park manager protects nothing.
-- I wait until round 1 is in the database, then close the game with the game master's `gmClose` and delete all its rows.
+- I create a test game through the coordinator (type of business ""Test""), connect a pretend game master page and three pretend players to its WebSocket, give the roles, start, and play 2 sessions of 5 rounds: the families move their harvesters to other cells in each round, the park manager protects three cells from round 2 on.
+- I wait until the 10 rounds are in the database, then close the game with the game master's `gmClose` and delete all its rows.
 - I answer the result as a `PCCheck`: what failed and at which step, or how long it all took.
 
 ## Collaborators:
 
 - `PCCoordinator` starts the game, gives its port, the login token of the game master and the database.
-- `PCDatabase` tells whether round 1 is saved, and deletes the game.
+- `PCDatabase` tells how many rounds are saved, and deletes the game.
 - `ZnWebSocket` is the connection of each pretend page, speaking JSON as the pages of the game do.
 - `PCServerStatus` runs me for the status page; `PCFullTestCommandLineHandler` runs me after a deployment.
 
@@ -142,6 +142,32 @@ PCFullTest >> join: aName as: aRole answering: aBlock [
 ]
 
 { #category : 'pages' }
+PCFullTest >> joinFamily: aName withCells: someNumbers [
+	"A pretend family, whose harvesters go to other cells in each round"
+
+	self join: aName as: 'Household' answering: [ :turn |
+			(turn at: 'turn') = 'households' ifTrue: [
+					{
+						('type' -> 'move').
+						('harvesterCells'
+						 -> (someNumbers collect: [ :each | each + (turn at: 'round') ])) }
+						asDictionary ] ]
+]
+
+{ #category : 'pages' }
+PCFullTest >> joinParkManager [
+	"The pretend park manager, who protects three cells where no family goes in this round"
+
+	self join: 'Test park manager' as: 'Ranger' answering: [ :turn |
+			(turn at: 'turn') = 'ranger' ifTrue: [
+					{
+						('type' -> 'protect').
+						('cells'
+						 -> (#( -1 4 9 ) collect: [ :each | each + (turn at: 'round') ])) }
+						asDictionary ] ]
+]
+
+{ #category : 'pages' }
 PCFullTest >> messageOn: aPage [
 	"Answer the next message of the game to a page. The game sends some as text, such as registered, which pages ignore"
 
@@ -149,6 +175,13 @@ PCFullTest >> messageOn: aPage [
 	[ (message := STONJSON fromString: aPage readMessage) isDictionary ]
 		whileFalse.
 	^ message
+]
+
+{ #category : 'accessing' }
+PCFullTest >> numberOfRounds [
+	"Of each session"
+
+	^ 5
 ]
 
 { #category : 'running' }
@@ -167,30 +200,21 @@ PCFullTest >> play [
 	step := 'Connecting the game master'.
 	self connectGameMaster.
 	step := 'Connecting the players'.
-	self join: 'Test family 1' as: 'Household' answering: [ :turn |
-			turn = 'households' ifTrue: [
-					{
-						('type' -> 'move').
-						('harvesterCells' -> #( 1 2 )) } asDictionary ] ].
-	self join: 'Test family 2' as: 'Household' answering: [ :turn |
-			turn = 'households' ifTrue: [
-					{
-						('type' -> 'move').
-						('harvesterCells' -> #( 3 4 )) } asDictionary ] ].
-	self join: 'Test park manager' as: 'Ranger' answering: [ :turn |
-			turn = 'ranger' ifTrue: [
-					{
-						('type' -> 'protect').
-						('cells' -> #(  )) } asDictionary ] ].
+	self joinFamily: 'Test family 1' withCells: #( 0 5 ).
+	self joinFamily: 'Test family 2' withCells: #( 10 15 ).
+	self joinParkManager.
 	step := 'Starting the game'.
 	self ask: { ('type' -> 'gmStart') } expecting: 'started'.
-	step := 'Playing round 1'.
-	self proceedTo: 'householdsDone'.
-	self proceedTo: 'ready'.
-	step := 'Saving round 1'.
+	self playSession: 1.
+	step := 'Starting session 2'.
+	self ask: { ('type' -> 'gmNextSession') } expecting: 'ok'.
+	self playSession: 2.
+	step := 'Saving the rounds'.
 	self
-		waitUntil: [ (coordinator database roundsSavedOf: code) > 0 ]
-		failing: 'round 1 is not in the database'
+		waitUntil: [
+			(coordinator database roundsSavedOf: code)
+			= (2 * self numberOfRounds) ]
+		failing: 'some rounds are not in the database'
 ]
 
 { #category : 'pages' }
@@ -203,12 +227,28 @@ PCFullTest >> play: aPage answering: aBlock [
 					| message |
 					message := self messageOn: aPage.
 					(message at: 'type' ifAbsent: [ '' ]) = 'turn' ifTrue: [
-							(aBlock value: (message at: 'turn')) ifNotNil: [ :answer |
+							(aBlock value: message) ifNotNil: [ :answer |
 								self send: answer associations on: aPage ] ] ]
 					on: ConnectionTimedOut
 					do: [ ] ] ]
 		on: Error
 		do: [ ]
+]
+
+{ #category : 'running' }
+PCFullTest >> playSession: aNumber [
+	"Play the rounds of a session, then end it as the game master does. The park manager has no turn in round 1"
+
+	1 to: self numberOfRounds do: [ :round |
+			step := 'Playing round ' , round printString , ' of session '
+			        , aNumber printString.
+			round > 1 ifTrue: [
+					self proceedTo: 'regenerated'.
+					self proceedTo: 'rangerDone' ].
+			self proceedTo: 'householdsDone'.
+			self proceedTo: 'ready' ].
+	step := 'Ending session ' , aNumber printString.
+	self ask: { ('type' -> 'gmFinish') } expecting: 'ok'
 ]
 
 { #category : 'pages' }
@@ -250,7 +290,7 @@ PCFullTest >> readOn: aPage until: aBlock [
 
 { #category : 'running' }
 PCFullTest >> run [
-	"Play round 1 of a real game, as a game master, two families and a park manager would, then close the game and delete it. Answer the result as a check of the status page"
+	"Play both sessions of a real game, as a game master, two families and a park manager would, then close the game and delete it. Answer the result as a check of the status page"
 
 	| started problems |
 	started := DateAndTime now.
@@ -266,7 +306,10 @@ PCFullTest >> run [
 		  ok: problems isEmpty
 		  explanation: (problems
 				   ifEmpty: [
-						   'A test game started, two pretend families and a park manager played round 1, it was saved, then the game was closed and deleted, in '
+						   'A test game started, two pretend families and a park manager played 2 sessions of '
+						   , self numberOfRounds printString
+						   ,
+						   ' rounds, all were saved, then the game was closed and deleted, in '
 						   , (DateAndTime now - started) asSeconds printString
 						   , ' seconds' ]
 				   ifNotEmpty: [ '. ' join: problems ])

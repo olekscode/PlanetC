@@ -40,7 +40,7 @@ PCFullTestCommandLineHandler class >> commandName [
 { #category : 'accessing' }
 PCFullTestCommandLineHandler class >> description [
 
-	^ 'Play round 1 of a test game of Planet C online with pretend players, as the first administrator, then delete it'
+	^ 'Play both sessions of a test game of Planet C online with pretend players, as the first administrator, then delete it'
 ]
 
 { #category : 'activation' }
