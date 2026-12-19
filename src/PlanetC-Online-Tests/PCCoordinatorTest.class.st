@@ -35,6 +35,13 @@ PCCoordinatorTest >> createGameWith: aToken [
 ]
 
 { #category : 'running' }
+PCCoordinatorTest >> defaultTimeLimit [
+	"The full test plays 10 rounds"
+
+	^ 2 minutes
+]
+
+{ #category : 'running' }
 PCCoordinatorTest >> get: aPath [
 
 	^ ZnClient new
@@ -235,13 +242,9 @@ PCCoordinatorTest >> testOnlyALoggedInGameMasterCanRunTheBrowserCheck [
 
 	| token speed echo |
 	token := (self tokenOf: 'pierre.bommel' password: 'p1') urlEncoded.
-	speed := [ :aToken |
-		         ZnClient new
-			         beOneShot;
-			         get: 'http://127.0.0.1:8750/speed?token=' , aToken;
-			         response ].
+	speed := [ :aToken | self get: '/speed?token=' , aToken ].
 	self assert: (speed value: 'forged.token') code equals: 403.
-	self assert: (speed value: token) contents size equals: 10000000.
+	self assert: (speed value: token) contents size equals: 100000.
 	self
 		should: [
 			ZnWebSocket to:

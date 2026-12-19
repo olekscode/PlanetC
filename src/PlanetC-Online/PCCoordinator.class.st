@@ -4,7 +4,7 @@ I am the home page of Planet C online, where game masters log in, create a game 
 ## Responsibility:
 
 - I serve the home page from the pages folder (`PCGameServer class>>pagesFolder:`) at `/home`, and answer its requests with JSON: `/login` and `/open-games` give a token and the open games of the game master (all of them for an administrator), `/games` creates a game and gives the address of its page.
-- I show the status of the server to any logged-in game master, at `/status`, and run a full test when its form is sent. This page has its own login form, so that it works when the pages folder is broken. For its browser check, a logged-in game master gets 10 MB to download at `/speed`, and the messages of a WebSocket sent back at `/echo`.
+- I show the status of the server to any logged-in game master, at `/status`, and run a full test when its form is sent. This page has its own login form, so that it works when the pages folder is broken. For its browser check, a logged-in game master downloads 100 KB many times from `/speed`, and gets the messages of a WebSocket sent back at `/echo`.
 - I create a game: I store it in the database with a new code, choose a free port, write its settings file, start it through my launcher and wait until it answers. The address of its page has the token after the `#`.
 - I write `games.map`, the code and port of each running game, which Apache reads as a `RewriteMap` to pass `/g/<code>/` on to the game.
 
@@ -385,12 +385,12 @@ PCCoordinator >> showStatus: aRequest [
 
 { #category : 'requests' }
 PCCoordinator >> speed: aRequest [
-	"Answer 10 MB, whose download the browser check of the status page times, to a logged-in game master"
+	"Answer 100 KB to a logged-in game master. The browser check of the status page downloads them many times to measure the speed. A larger answer would keep my process busy while a slow browser downloads it, because the socket of Pharo tries again without waiting when its buffer is full"
 
 	[ tokens gameMasterFrom: (self tokenOf: aRequest) ]
 		on: PCLoginRefused
 		do: [ ^ self json: Dictionary new status: 403 ].
-	^ ZnResponse ok: (ZnEntity bytes: (ByteArray new: 10000000))
+	^ ZnResponse ok: (ZnEntity bytes: (ByteArray new: 100000))
 ]
 
 { #category : 'games' }
