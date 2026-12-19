@@ -191,8 +191,9 @@ PCFullTest >> play [
 	code := coordinator startGameOf: gameMaster with: {
 			        ('organisation' -> 'Full test').
 			        ('description' -> 'Deleted when the test ends').
-			        ('businessType' -> 'Test').
-			        ('gameType' -> 'Professional') } asDictionary.
+			        ('businessType' -> 'Others').
+			        ('gameType' -> 'Professional').
+			        ('isTest' -> true) } asDictionary.
 	code ifEmpty: [
 			code := nil.
 			self error: 'the game did not answer' ].

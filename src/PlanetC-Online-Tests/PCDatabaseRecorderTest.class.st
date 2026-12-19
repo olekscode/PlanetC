@@ -139,6 +139,45 @@ PCDatabaseRecorderTest >> testPlayersAreSavedWhenTheGameStarts [
 ]
 
 { #category : 'tests' }
+PCDatabaseRecorderTest >> testRoundIsHarvestedOnlyOnceWhenTheGameMasterClicksTwice [
+	"In the original app, every extra click harvested the round again"
+
+	| cells harvest click |
+	self startGameWith: #( 'alice' ).
+	self connect: '[GM]' from: 'laptop'.
+	server
+		handleData: { ('type' -> 'gmLogin') } asDictionary
+		forClient: (self clientNamed: '[GM]').
+	self proceedTo: 'householdsDone'.
+	cells := model cells select: [ :each | each biomassLevel = 3 ].
+	game
+		move: { (model cells indexOf: cells first) }
+		for: (self householdOf: 'alice').
+	click := [
+		         server
+			         handleData: {
+					         ('type' -> 'gmProceed').
+					         ('seconds' -> 5) } asDictionary
+			         forClient: (self clientNamed: '[GM]') ].
+	click value.
+	self assert: game phase equals: 'ready'.
+	harvest := model harvestedBiomass.
+	self assert: harvest > 0.
+	click value.
+
+	self
+		assert: (self householdOf: 'alice') gains asArray
+		equals: { harvest }.
+	self
+		assert: (self rows:
+				 'SELECT r.number, r.total_harvest, (SELECT sum(h.biomass) FROM harvesters h WHERE h.round_id = r.id) FROM rounds r')
+		equals: { {
+				1.
+				harvest.
+				harvest } }
+]
+
+{ #category : 'tests' }
 PCDatabaseRecorderTest >> testRoundsAreKeptUntilTheDatabaseWorksAgain [
 
 	self startGameWith: #( 'alice' ).

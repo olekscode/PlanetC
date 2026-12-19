@@ -270,12 +270,15 @@ PCCoordinator >> mapPagesOn: aDispatcher [
 
 { #category : 'games' }
 PCCoordinator >> newCode [
-	"Answer a code of 4 characters, easy to read and type, that no game ever had"
+	"Answer a code of 4 characters, easy to read and type, that no game ever had. It starts with a letter, so that it is never the number of a game of the original app. Without vowels, it does not make words"
 
-	| code |
+	| letters code |
+	letters := 'bcdfghjkmnpqrstvwxyz'.
 	[
-		code := (String new: 4) collect: [ :each |
-			        'ABCDEFGHJKMNPQRSTUVWXYZ23456789' atRandom ].
+		code := letters atRandom asString
+		        ,
+		        ((String new: 3) collect: [ :each |
+			         (letters , '23456789') atRandom ]).
 		database hasGameCode: code ] whileTrue.
 	^ code
 ]

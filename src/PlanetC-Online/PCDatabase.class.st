@@ -81,13 +81,13 @@ PCDatabase >> close [
 
 { #category : 'games' }
 PCDatabase >> createGame: aCode by: aGameMaster release: aReleaseName with: fields [
-	"Store a new open game and answer its id. fields holds the organisation, description, businessType and gameType chosen by the game master"
+	"Store a new open game and answer its id. fields holds the organisation, description, businessType, gameType and isTest chosen by the game master"
 
 	| records |
 	records := (self
 		            query:
-			            'INSERT INTO games (code, release_id, game_master_id, organisation, description, business_type, game_type, status)
-		SELECT $1, r.id, m.id, $4, $5, $6, $7, ''open'' FROM releases r, game_masters m
+			            'INSERT INTO games (code, release_id, game_master_id, organisation, description, business_type, game_type, is_test, status)
+		SELECT $1, r.id, m.id, $4, $5, $6, $7, $8, ''open'' FROM releases r, game_masters m
 		WHERE r.name = $2 AND m.login = $3 RETURNING id'
 		            with: {
 				            aCode.
@@ -96,7 +96,8 @@ PCDatabase >> createGame: aCode by: aGameMaster release: aReleaseName with: fiel
 				            (fields at: 'organisation').
 				            (fields at: 'description').
 				            (fields at: 'businessType').
-				            (fields at: 'gameType') }) records.
+				            (fields at: 'gameType').
+				            (fields at: 'isTest') }) records.
 	records ifEmpty: [ self error: 'Unknown release ' , aReleaseName ].
 	^ records first first
 ]
@@ -142,6 +143,8 @@ CREATE TABLE IF NOT EXISTS games (
 	status text NOT NULL,
 	created_at timestamptz NOT NULL DEFAULT now(),
 	updated_at timestamptz NOT NULL DEFAULT now());
+
+ALTER TABLE games ADD COLUMN IF NOT EXISTS is_test boolean NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS players (
 	id serial PRIMARY KEY,

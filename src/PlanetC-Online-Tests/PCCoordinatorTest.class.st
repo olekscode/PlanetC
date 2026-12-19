@@ -20,6 +20,12 @@ Class {
 
 { #category : 'running' }
 PCCoordinatorTest >> createGameWith: aToken [
+
+	^ self createGameWith: aToken isTest: false
+]
+
+{ #category : 'running' }
+PCCoordinatorTest >> createGameWith: aToken isTest: aBoolean [
 	"Create a game and answer its code, read from the address of the game master page it leads to"
 
 	| response |
@@ -28,7 +34,8 @@ PCCoordinatorTest >> createGameWith: aToken [
 			            ('organisation' -> 'Lycée Sainte-Anne').
 			            ('description' -> 'Seconde B').
 			            ('businessType' -> 'Education').
-			            ('gameType' -> 'Public') } asDictionary.
+			            ('gameType' -> 'Public').
+			            ('isTest' -> aBoolean printString) } asDictionary.
 	self assert: response code equals: 200.
 	^ (((STONJSON fromString: response contents) at: 'address')
 		   copyAfter: $/) copyUpTo: $/
@@ -142,6 +149,15 @@ PCCoordinatorTest >> tearDown [
 ]
 
 { #category : 'tests' }
+PCCoordinatorTest >> testCodesAreEasyToReadAndStartWithALetter [
+	"A code that starts with a letter is never the number of a game of the original app"
+
+	100 timesRepeat: [
+			self assert: (coordinator newCode matchesRegex:
+					 '[bcdfghjkmnpqrstvwxyz][bcdfghjkmnpqrstvwxyz2-9][bcdfghjkmnpqrstvwxyz2-9][bcdfghjkmnpqrstvwxyz2-9]') ]
+]
+
+{ #category : 'tests' }
 PCCoordinatorTest >> testFullTestPlaysBothSessionsThenDeletesItsGame [
 
 	| lastRound roundBefore check |
@@ -160,9 +176,9 @@ PCCoordinatorTest >> testFullTestPlaysBothSessionsThenDeletesItsGame [
 	self assertEmpty: coordinator runningGames.
 	self
 		assert: (database query:
-				 'SELECT count(*) FROM games WHERE business_type = ''Test''')
+				 'SELECT count(*) FROM games')
 				firstFieldOfFirstRecord
-		equals: 0
+		equals: 1
 ]
 
 { #category : 'tests' }
@@ -256,6 +272,23 @@ PCCoordinatorTest >> testOnlyALoggedInGameMasterCanRunTheBrowserCheck [
 		echo sendMessage: 'ping 1'.
 		self assert: echo readMessage equals: 'ping 1' ] ensure: [
 		echo close ]
+]
+
+{ #category : 'tests' }
+PCCoordinatorTest >> testOnlyGamesMarkedAsTestsAreSavedAsTests [
+
+	| token real test |
+	token := self tokenOf: 'pierre.bommel' password: 'p1'.
+	real := self createGameWith: token isTest: false.
+	test := self createGameWith: token isTest: true.
+	self
+		assert: ({
+				 real.
+				 test } collect: [ :each |
+					 (database
+						  query: 'SELECT is_test FROM games WHERE code = $1'
+						  with: { each }) firstFieldOfFirstRecord ])
+		equals: #( false true )
 ]
 
 { #category : 'tests' }

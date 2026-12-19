@@ -62,6 +62,21 @@ PCDatabaseTest >> testGameMastersLogInWithTheirPassword [
 ]
 
 { #category : 'tests' }
+PCDatabaseTest >> testOlderDatabaseGetsTheColumnsAddedSince [
+
+	PCDatabaseRecorderTest newGameIn: database.
+	database execute:
+		'ALTER TABLE releases DROP COLUMN IF EXISTS frontend;
+		ALTER TABLE games DROP COLUMN IF EXISTS is_test'.
+	database createSchema.
+	self
+		assert: (database query:
+				 'SELECT r.frontend, g.is_test FROM games g JOIN releases r ON r.id = g.release_id')
+				records asArray
+		equals: { #( '' false ) }
+]
+
+{ #category : 'tests' }
 PCDatabaseTest >> testOnlyTheLastPasswordOfAnActiveAccountLogsIn [
 
 	database
@@ -111,18 +126,4 @@ PCDatabaseTest >> testReleaseSavedAgainKeepsItsFirstVersions [
 		equals:
 			{ #( '2026-12-18-aa81094' 'aa81094' '9449ac1' '8c26027' 'v0.3.0'
 			   'Pharo-13.1.0' '10.3.1' 'P3 52ee2e9' ) }
-]
-
-{ #category : 'tests' }
-PCDatabaseTest >> testReleasesOfAnOlderDatabaseGetAnEmptyFrontend [
-
-	database execute:
-		'ALTER TABLE releases DROP COLUMN IF EXISTS frontend;
-		INSERT INTO releases (name, planetc, cormas, game_server, pharo, vm) VALUES (''old'', '''', '''', '''', '''', '''')'.
-	database createSchema.
-	self
-		assert:
-			(database query: 'SELECT name, frontend FROM releases') records
-				asArray
-		equals: { #( 'old' '' ) }
 ]
