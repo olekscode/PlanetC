@@ -10,13 +10,14 @@ I tell whether the server of Planet C online is ready for a game, as a game mast
 ## Collaborators:
 
 - `PCCoordinator` gives me what it knows: its database, its games folder and running games, its ports, its release, the backups folder and the address of the site. It shows me on its status page.
-- `PCCheck` holds the result of one check.
+- `PCCheck` holds the result of one check, and `PCResource` what is free of the memory, disk, processor and game ports.
+- `PCStatusPage` shows me as a web page.
 - The shell of the server (through `LibC`) gives the facts of the machine; on another system they read as unknown.
 
 ## Public API and Key Messages
 
-- `PCServerStatus of: aCoordinator` creates me, for one page: my checks are made once, when first asked.
-- `checks`, `isReady`, `report`. `runFullTestBy:` adds a full test, first; `hasFullTest`, `fullTest` and `fullTestTime` give its result. Each check also on its own: `accountsCheck`, `databaseCheck`, `roomCheck`, `backupCheck`, `certificateCheck`, `gamesCheck`.
+- `PCServerStatus of: aCoordinator` creates me, for one page: my checks and facts are read once, when first asked.
+- `checks`, `failedChecks`, `isReady`, `report`. The facts behind them: `resources`, `games`, `silentGames`, `versions`, `serverFacts`, `recentErrors`. `runFullTestBy:` adds a full test, first; `hasFullTest`, `fullTest` and `fullTestTime` give its result. Each check also on its own: `accountsCheck`, `databaseCheck`, `roomCheck`, `backupCheck`, `certificateCheck`, `gamesCheck`.
 
 ```
 (PCServerStatus of: aCoordinator) report
@@ -25,7 +26,7 @@ I tell whether the server of Planet C online is ready for a game, as a game mast
 ## Internal Representation
 
 - `coordinator`: the `PCCoordinator` I describe.
-- `checks`: the array of `PCCheck`, once made.
+- `checks`: the array of `PCCheck`, once made. The other facts are kept in the same way, so that the page and the report agree.
 - `fullTest`, `fullTestTime`: the result of a full test and when it ran, if one was asked for.
 
 ### Implementation Points
@@ -42,7 +43,13 @@ Class {
 		'coordinator',
 		'checks',
 		'fullTest',
-		'fullTestTime'
+		'fullTestTime',
+		'resources',
+		'games',
+		'silentGames',
+		'versions',
+		'serverFacts',
+		'recentErrors'
 	],
 	#category : 'PlanetC-Online',
 	#package : 'PlanetC-Online'
@@ -187,6 +194,12 @@ PCServerStatus >> databaseCheck [
 ]
 
 { #category : 'checks' }
+PCServerStatus >> failedChecks [
+
+	^ self checks reject: [ :each | each isOk ]
+]
+
+{ #category : 'checks' }
 PCServerStatus >> fullTest [
 
 	self hasFullTest ifFalse: [ self error: 'No full test was run' ].
@@ -200,42 +213,32 @@ PCServerStatus >> fullTestTime [
 	^ fullTestTime
 ]
 
+{ #category : 'facts' }
+PCServerStatus >> games [
+	"The games in progress, as associations from their code to their port"
+
+	^ games ifNil: [
+			  games := coordinator runningGames associations sorted: [ :a :b |
+				           a key <= b key ] ]
+]
+
 { #category : 'checks' }
 PCServerStatus >> gamesCheck [
 	"Every game the coordinator counts as running answers on its port"
 
-	| games silent |
-	games := coordinator runningGames.
-	games ifEmpty: [
+	self games ifEmpty: [
 			^ PCCheck
 				  name: 'Games in progress'
 				  ok: true
 				  explanation: 'No game in progress' ].
-	silent := (games keys reject: [ :code |
-		           self answersOn: (games at: code) ]) sorted.
 	^ PCCheck
 		  name: 'Games in progress'
-		  ok: silent isEmpty
-		  explanation: (silent
+		  ok: self silentGames isEmpty
+		  explanation: (self silentGames
 				   ifEmpty: [
-				   games size printString , ' in progress, all answering' ]
-				   ifNotEmpty: [ 'Not answering: ' , (', ' join: silent) ])
-]
-
-{ #category : 'private' }
-PCServerStatus >> gamesOn: aStream [
-
-	| games |
-	games := coordinator runningGames.
-	self line: 'Games in progress' is: games size printString on: aStream.
-	games keys sorted do: [ :code |
-			self
-				line: '  ' , code
-				is: 'port ' , (games at: code) printString
-					, ((self answersOn: (games at: code))
-							 ifTrue: [ ', answering' ]
-							 ifFalse: [ ', NOT answering' ])
-				on: aStream ]
+				   self games size printString , ' in progress, all answering' ]
+				   ifNotEmpty: [
+				   'Not answering: ' , (', ' join: self silentGames) ])
 ]
 
 { #category : 'checks' }
@@ -247,7 +250,7 @@ PCServerStatus >> hasFullTest [
 { #category : 'checks' }
 PCServerStatus >> isReady [
 
-	^ self checks allSatisfy: [ :each | each isOk ]
+	^ self failedChecks isEmpty
 ]
 
 { #category : 'private' }
@@ -261,10 +264,27 @@ PCServerStatus >> line: aName is: aString on: aStream [
 ]
 
 { #category : 'private' }
-PCServerStatus >> numberFrom: aCommand [
-	"Answer the number that a shell command prints, or fail when it prints none"
+PCServerStatus >> lines: associations on: aStream [
 
-	^ (self shell: aCommand) asNumber
+	associations do: [ :each |
+		self line: each key is: each value on: aStream ]
+]
+
+{ #category : 'private' }
+PCServerStatus >> numbersFrom: aCommand [
+	"Answer the numbers that a shell command prints, none when it fails"
+
+	^ (self shell: aCommand) substrings collect: [ :each | each asNumber ]
+]
+
+{ #category : 'facts' }
+PCServerStatus >> recentErrors [
+	"The last errors that the processes of Planet C logged in 24 hours, one per line"
+
+	^ recentErrors ifNil: [
+			  recentErrors := (self shell:
+				                   'timeout 5 journalctl --user-unit ''planetc-*'' --since -24h --no-pager -o short-iso | grep -iE ''error|fail|not saved|exception'' | tail -20')
+				                  lines ]
 ]
 
 { #category : 'report' }
@@ -272,61 +292,32 @@ PCServerStatus >> record [
 	"The technical facts of the server, one per line, for whoever looks into a problem. Never a password or a key"
 
 	^ String streamContents: [ :stream |
-			  self line: 'Release' is: coordinator release on: stream.
-			  self releaseVersionsOn: stream.
-			  self line: 'Address' is: coordinator address on: stream.
+			  self lines: self serverFacts on: stream.
+			  self resources do: [ :each |
+				  self line: each name is: each description on: stream ].
+			  self versions
+				  ifEmpty: [
+				  self line: 'Versions' is: 'not found in the database' on: stream ]
+				  ifNotEmpty: [ self lines: self versions on: stream ].
 			  self
-				  line: 'Coordinator started'
-				  is: (coordinator startedAt printString first: 19)
+				  line: 'Games in progress'
+				  is: self games size printString
 				  on: stream.
-			  self line: 'Server up' is: (self shell: 'uptime -p') on: stream.
-			  self
-				  line: 'Memory'
-				  is: (self shell:
-						   'free -m | awk ''/^Mem:/ { print $7 " MB free of " $2 " MB" }''')
-				  on: stream.
-			  self
-				  line: 'Disk'
-				  is: (self shell: 'df -Ph ' , coordinator folder fullName
-						   , ' | awk ''NR == 2 { print $4 " free of " $2 }''')
-				  on: stream.
-			  self
-				  line: 'Processor'
-				  is: (self shell:
-						   'echo "$(nproc) cores, load $(cut -d " " -f 1-3 /proc/loadavg)"')
-				  on: stream.
-			  self
-				  line: 'Pharo processes'
-				  is: (self shell: 'pgrep -c -u "$(id -u)" -f PlanetC.image')
-				  on: stream.
-			  self gamesOn: stream.
+			  self games do: [ :each |
+					  self
+						  line: '  ' , each key
+						  is: 'port ' , each value printString
+							  , ((self silentGames includes: each key)
+									   ifTrue: [ ', NOT answering' ]
+									   ifFalse: [ ', answering' ])
+						  on: stream ].
 			  stream
 				  nextPutAll: 'Recent errors (24 hours):';
-				  lf;
-				  nextPutAll: ((self shell:
-							    'timeout 5 journalctl --user-unit ''planetc-*'' --since -24h --no-pager -o short-iso | grep -iE ''error|fail|not saved|exception'' | tail -20')
-						   ifEmpty: [ 'none' ]);
-				  lf ]
-]
-
-{ #category : 'private' }
-PCServerStatus >> releaseVersionsOn: aStream [
-
-	| versions |
-	versions := [
-		            (coordinator database
-			             query:
-			             'SELECT planetc, frontend, cormas, game_server, pharo, vm, libraries FROM releases WHERE name = $1'
-			             with: { coordinator release }) records ]
-		            on: Error
-		            do: [ #(  ) ].
-	versions ifEmpty: [
-		^ self line: 'Versions' is: 'not found in the database' on: aStream ].
-	#( 'PlanetC' 'Frontend' 'Cormas' 'Game server' 'Pharo' 'Virtual machine'
-	   'Libraries' )
-		with: versions first asArray
-		do: [ :name :version |
-		self line: '  ' , name is: version on: aStream ]
+				  lf.
+			  (self recentErrors ifEmpty: [ #( 'none' ) ]) do: [ :each |
+					  stream
+						  nextPutAll: each;
+						  lf ] ]
 ]
 
 { #category : 'report' }
@@ -352,41 +343,67 @@ PCServerStatus >> report [
 				  nextPutAll: self record ]
 ]
 
+{ #category : 'facts' }
+PCServerStatus >> resources [
+	"What new games need on the server: memory, disk, processor and game ports. A game uses about 125 MB"
+
+	^ resources ifNil: [
+			  | ports |
+			  ports := coordinator ports size.
+			  resources := {
+				               (PCResource
+					                name: 'Memory'
+					                unit: 'GB'
+					                needed: 1
+					                amounts:
+						                ((self numbersFrom:
+							                  'free -m | awk ''/^Mem:/ { print $7, $2 }''')
+							                 collect: [ :each | each / 1024 ])).
+				               (PCResource
+					                name: 'Disk'
+					                unit: 'GB'
+					                needed: 5
+					                amounts:
+						                ((self numbersFrom:
+							                  'df -Pm ' , coordinator folder fullName
+							                  , ' | awk ''NR == 2 { print $4, $2 }''')
+							                 collect: [ :each | each / 1024 ])).
+				               (PCResource
+					                name: 'Processor'
+					                unit: 'cores'
+					                needed: 0
+					                amounts: (self numbersFrom:
+							                 'awk -v cores="$(nproc)" ''{ free = cores - $1; print (free > 0 ? free : 0), cores }'' /proc/loadavg')).
+				               (PCResource
+					                name: 'Game ports'
+					                unit: 'ports'
+					                needed: 10
+					                amounts: {
+							                (ports - self games size).
+							                ports }) } ]
+]
+
 { #category : 'checks' }
 PCServerStatus >> roomCheck [
-	"There is room for new games with 1 GB of free memory, 5 GB of free disk and 10 free game ports. A game uses about 125 MB"
+	"There is room for new games when enough memory, disk and game ports are free"
 
-	| memory disk freePorts problems |
-	[
-		memory := self numberFrom:
-			          'awk ''/^MemAvailable:/ { print int($2 / 1024) }'' /proc/meminfo'.
-		disk := self numberFrom: 'df -Pm ' , coordinator folder fullName
-			        , ' | awk ''NR == 2 { print $4 }''' ]
-		on: Error
-		do: [
-				^ PCCheck
-					  name: 'Room for new games'
-					  ok: false
-					  explanation: 'Could not read the free memory and disk' ].
-	freePorts := coordinator ports size - coordinator runningGames size.
-	problems := OrderedCollection new.
-	memory < 1024 ifTrue: [
-			problems add:
-				'only ' , memory printString , ' MB of free memory (1 GB needed)' ].
-	disk < 5120 ifTrue: [
-			problems add:
-				'only ' , disk printString , ' MB of free disk (5 GB needed)' ].
-	freePorts < 10 ifTrue: [
-			problems add:
-				'only ' , freePorts printString , ' free game ports (10 needed)' ].
+	| memory ports missing |
+	memory := self resources first.
+	ports := self resources last.
+	missing := self resources reject: [ :each |
+		           each isEnough or: [ each needed = 0 ] ].
 	^ PCCheck
 		  name: 'Room for new games'
-		  ok: problems isEmpty
-		  explanation: (problems
+		  ok: missing isEmpty
+		  explanation: (missing
 				   ifEmpty: [
 						   'Room for about '
-						   , (memory // 125 min: freePorts) printString , ' more games' ]
-				   ifNotEmpty: [ (', ' join: problems) capitalized ])
+						   , (memory free * 1024 // 125 min: ports free) printString
+						   , ' more games' ]
+				   ifNotEmpty: [
+						   '. ' join: (missing collect: [ :each |
+								    each name , ': ' , each description , '. '
+								    , each neededDescription ]) ])
 ]
 
 { #category : 'checks' }
@@ -396,6 +413,26 @@ PCServerStatus >> runFullTestBy: aGameMaster [
 	fullTest := (PCFullTest of: coordinator by: aGameMaster) run.
 	fullTestTime := DateAndTime now.
 	checks := { fullTest } , self checks
+]
+
+{ #category : 'facts' }
+PCServerStatus >> serverFacts [
+	"The technical facts of the server, as associations from their name to their value, which is empty when it could not be read"
+
+	^ serverFacts ifNil: [
+			  serverFacts := {
+				                 ('Release' -> coordinator release).
+				                 ('Address' -> coordinator address).
+				                 ('Coordinator started'
+				                  -> (coordinator startedAt printString first: 19)).
+				                 ('Server up' -> (self shell: 'uptime -p')).
+				                 ('Load over 1, 5 and 15 minutes'
+				                  ->
+				                  (self shell: 'cut -d " " -f 1-3 /proc/loadavg')).
+				                 ('Pharo processes'
+				                  ->
+				                  (self shell:
+					                   'pgrep -c -u "$(id -u)" -f PlanetC.image')) } ]
 ]
 
 { #category : 'initialization' }
@@ -411,6 +448,16 @@ PCServerStatus >> shell: aCommand [
 	^ (LibC resultOfCommand: aCommand , ' 2>/dev/null') trimBoth
 ]
 
+{ #category : 'facts' }
+PCServerStatus >> silentGames [
+	"The codes of the games in progress that do not answer on their port"
+
+	^ silentGames ifNil: [
+			  silentGames := (self games reject: [ :each |
+				                  self answersOn: each value ]) collect: [ :each |
+				                 each key ] ]
+]
+
 { #category : 'private' }
 PCServerStatus >> timeOfBackup: aName [
 	"Answer when bin/backup made the file aName, such as planetc-2026-12-18-1453.sql.gz, in the local time of the server"
@@ -424,4 +471,24 @@ PCServerStatus >> timeOfBackup: aName [
 		  hour: (digits copyFrom: 12 to: 13) asNumber
 		  minute: (digits copyFrom: 14 to: 15) asNumber
 		  second: 0
+]
+
+{ #category : 'facts' }
+PCServerStatus >> versions [
+	"The versions of the running release, as associations from what they are to the version. Empty when the database does not know the release"
+
+	^ versions ifNil: [
+			  | records |
+			  records := [
+				             (coordinator database
+					              query:
+					              'SELECT planetc, frontend, cormas, game_server, pharo, vm, libraries FROM releases WHERE name = $1'
+					              with: { coordinator release }) records ]
+				             on: Error
+				             do: [ #(  ) ].
+			  versions := records ifEmpty: [ #(  ) ] ifNotEmpty: [
+					              #( 'PlanetC' 'Frontend' 'Cormas' 'Game server'
+					                 'Pharo' 'Virtual machine' 'Libraries' )
+						              with: records first asArray
+						              collect: [ :name :version | name -> version ] ] ]
 ]

@@ -84,7 +84,6 @@ PCServerStatusTest >> testResultsWaitingOrASilentGameAreProblems [
 		assert: status gamesCheck isOk.
 	folder / 'K7M2.pending.ston' writeStreamDo: [ :stream |
 		stream nextPutAll: '[]' ].
-	self deny: status databaseCheck isOk.
 	folder / 'ZZZZ.ston' writeStreamDo: [ :stream |
 			STON
 				put: {
@@ -92,5 +91,7 @@ PCServerStatusTest >> testResultsWaitingOrASilentGameAreProblems [
 						('port' -> 8199).
 						('creator' -> 'gm') } asDictionary
 				onStream: stream ].
+	status := PCServerStatus of: coordinator.
+	self deny: status databaseCheck isOk.
 	self deny: status gamesCheck isOk
 ]

@@ -4,7 +4,7 @@ I am the home page of Planet C online, where game masters log in, create a game 
 ## Responsibility:
 
 - I serve the home page from the pages folder (`PCGameServer class>>pagesFolder:`) at `/home`, and answer its requests with JSON: `/login` and `/open-games` give a token and the open games of the game master (all of them for an administrator), `/games` creates a game and gives the address of its page.
-- I show the status of the server to any logged-in game master, at `/status`, and run a full test when its form is sent. This page is plain HTML with its own login form, so that it works when the pages folder is broken. At `/echo` I send back the messages of the WebSocket of the browser check, for a logged-in game master.
+- I show the status of the server to any logged-in game master, at `/status`, and run a full test when its form is sent. This page has its own login form, so that it works when the pages folder is broken. At `/echo` I send back the messages of the WebSocket of the browser check, for a logged-in game master.
 - I create a game: I store it in the database with a new code, choose a free port, write its settings file, start it through my launcher and wait until it answers. The address of its page has the token after the `#`.
 - I write `games.map`, the code and port of each running game, which Apache reads as a `RewriteMap` to pass `/g/<code>/` on to the game.
 
@@ -14,7 +14,7 @@ I am the home page of Planet C online, where game masters log in, create a game 
 - `PCLoginToken` makes the token that the game master page sends to its game.
 - A launcher starts a game from its code: `PCSystemdLauncher` on the server, `PCGameLauncherMock` in tests.
 - `PCGameProcess` reads the settings file I write, and deletes it when the game closes, so that I forget it.
-- `PCServerStatus` checks the server for my status page, and `PCFullTest` plays a test game through me.
+- `PCServerStatus` checks the server for my status page, which `PCStatusPage` writes, and `PCFullTest` plays a test game through me.
 
 ## Public API and Key Messages
 
@@ -111,49 +111,6 @@ PCCoordinator >> address: aPage ofGame: aCode token: aToken identity: anArray [
 PCCoordinator >> backups [
 
 	^ backups
-]
-
-{ #category : 'pages' }
-PCCoordinator >> browserCheckScript [
-	"Send a message every 2 seconds on the WebSocket of /echo for a minute, and tell whether every one came back"
-
-	^ '<script>
-function checkBrowser(button) {
-  const out = document.getElementById("browser");
-  const url = new URL("echo?token=" + encodeURIComponent(button.dataset.token), location.href);
-  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-  let opened = false, done = false, sent = 0, answered = 0, timer;
-  const end = (text) => {
-    if (done) return;
-    done = true;
-    clearInterval(timer);
-    ws.close();
-    button.disabled = false;
-    out.textContent = text;
-  };
-  button.disabled = true;
-  out.textContent = "Checking...";
-  const ws = new WebSocket(url);
-  ws.onopen = () => {
-    opened = true;
-    timer = setInterval(() => {
-      if (sent === 30) {
-        end(answered === sent
-          ? "✓ The connection stayed open for one minute and all " + sent + " messages came back."
-          : "✗ Only " + answered + " of " + sent + " messages came back.");
-        return;
-      }
-      sent++;
-      ws.send("ping " + sent);
-      out.textContent = "Checking... " + answered + " of " + sent + " messages came back.";
-    }, 2000);
-  };
-  ws.onmessage = () => { answered++; };
-  ws.onclose = () => end(opened
-    ? "✗ The connection closed after about " + (sent * 2) + " seconds."
-    : "✗ This browser could not open a connection to the server.");
-}
-</script>'
 ]
 
 { #category : 'requests' }
@@ -266,6 +223,14 @@ PCCoordinator >> giveOpenGames: aRequest [
 		  do: [ self json: Dictionary new status: 403 ]
 ]
 
+{ #category : 'pages' }
+PCCoordinator >> html: aString status: aCode [
+
+	^ (ZnResponse statusLine: (ZnStatusLine code: aCode))
+		  entity: (ZnEntity html: aString);
+		  yourself
+]
+
 { #category : 'requests' }
 PCCoordinator >> json: anObject status: aCode [
 
@@ -285,17 +250,6 @@ PCCoordinator >> logIn: aRequest [
 			  status: 200 ]
 		  on: PCLoginRefused
 		  do: [ self json: Dictionary new status: 403 ]
-]
-
-{ #category : 'pages' }
-PCCoordinator >> loginForm: aMessage [
-	"The login form of the status page, with what went wrong before"
-
-	^ '<form method="post" action="status">
-<label>Login <input name="login" required autocomplete="username" autocapitalize="none"></label>
-<label>Password <input name="password" type="password" required autocomplete="current-password"></label>
-<button type="submit">Log in</button></form><p class="error">'
-	  , aMessage asHTMLString , '</p>'
 ]
 
 { #category : 'running' }
@@ -359,20 +313,6 @@ PCCoordinator >> openGamesOf: aGameMaster [
 							      identity: identity)) } asDictionary ])) } asDictionary
 ]
 
-{ #category : 'pages' }
-PCCoordinator >> page: aBody status: aCode [
-
-	^ (ZnResponse statusLine: (ZnStatusLine code: aCode))
-		  entity: (ZnEntity html:
-					   '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Planet C</title><style>
-body { font-family: system-ui, sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; color: #1d2b1f; }
-h1 { color: #2e6b34; } label { display: block; margin: .8rem 0; } input, select, button { display: block; width: 100%; padding: .5rem; margin-top: .3rem; font-size: 1rem; box-sizing: border-box; }
-button { background: #2e6b34; color: white; border: 0; border-radius: .3rem; margin-top: 1rem; cursor: pointer; }
-li { margin: .8rem 0; } pre { white-space: pre-wrap; } .result { border: 2px solid; border-radius: .5rem; padding: 0 1rem; margin-bottom: 1.5rem; } .error { color: #a12a2a; } .small { color: #666; font-size: .9rem; }
-</style></head><body><h1>Planet C</h1>' , aBody , '</body></html>');
-		  yourself
-]
-
 { #category : 'accessing' }
 PCCoordinator >> ports [
 
@@ -418,7 +358,8 @@ PCCoordinator >> setEnvironment: anEnvironment folder: aFolder launcher: aLaunch
 PCCoordinator >> showStatus: aRequest [
 	"Answer the status page of the server to a logged-in game master. Its form asks for a full test first. Without a token, it has its own login form, because it must work when the home page doesn't"
 
-	| isLogin gameMaster status |
+	| page isLogin gameMaster status |
+	page := PCStatusPage release: release.
 	isLogin := aRequest method = #POST and: [
 		           aRequest entity includesField: 'password' ].
 	gameMaster := [
@@ -430,7 +371,7 @@ PCCoordinator >> showStatus: aRequest [
 		              on: PCLoginRefused
 		              do: [
 				              ^ self
-					                page: (self loginForm: (isLogin
+					                html: (page loginPage: (isLogin
 								                  ifTrue: [ 'Wrong login or password.' ]
 								                  ifFalse: [ 'Please log in.' ]))
 					                status: 403 ].
@@ -438,8 +379,7 @@ PCCoordinator >> showStatus: aRequest [
 	(aRequest method = #POST and: [ isLogin not ]) ifTrue: [
 		status runFullTestBy: gameMaster ].
 	^ self
-		  page:
-		  (self statusPageOf: status token: (tokens tokenFor: gameMaster))
+		  html: (page pageOf: status token: (tokens tokenFor: gameMaster))
 		  status: 200
 ]
 
@@ -505,52 +445,6 @@ PCCoordinator >> startOn: aPortNumber [
 PCCoordinator >> startedAt [
 
 	^ startedAt
-]
-
-{ #category : 'pages' }
-PCCoordinator >> statusPageOf: aStatus token: aToken [
-	"The result of a full test if one was just run, the checks of the server in plain words, the forms of the full test and of the check of this browser, then the technical record with a button that copies the whole report"
-
-	^ String streamContents: [ :stream |
-			  aStatus hasFullTest ifTrue: [
-					  stream
-						  nextPutAll: (aStatus fullTest isOk
-								   ifTrue: [
-									   '<div class="result"><h2>✓ The full test passed</h2><p>' ]
-								   ifFalse: [
-									   '<div class="result error"><h2>✗ The full test failed</h2><p>' ]);
-						  nextPutAll: aStatus fullTest explanation asHTMLString;
-						  nextPutAll: '.</p><p class="small">Run at ';
-						  nextPutAll:
-							  (aStatus fullTestTime printString copyFrom: 12 to: 19);
-						  nextPutAll: '</p></div>' ].
-			  stream nextPutAll: (aStatus isReady
-					   ifTrue: [ '<h2>Everything is ready for a game</h2>' ]
-					   ifFalse: [ '<h2 class="error">There is a problem</h2>' ]).
-			  stream nextPutAll: '<ul>'.
-			  aStatus checks do: [ :each |
-					  stream
-						  nextPutAll: (each isOk
-								   ifTrue: [ '<li>✓ <b>' ]
-								   ifFalse: [ '<li class="error">✗ <b>' ]);
-						  nextPutAll: each name asHTMLString;
-						  nextPutAll: '</b><br>';
-						  nextPutAll: each explanation asHTMLString;
-						  nextPutAll: '</li>' ].
-			  stream
-				  nextPutAll:
-					  '</ul><form method="post" action="status" onsubmit="const button = this.querySelector(''button''); button.disabled = true; button.textContent = ''Running the full test...''"><input type="hidden" name="token" value="';
-				  nextPutAll: aToken asHTMLString;
-				  nextPutAll:
-					  '"><button type="submit">Run a full test</button></form><p class="small">Plays round 1 of a test game with pretend players, then deletes it. About 10 seconds.</p><h2>This browser</h2><button type="button" data-token="';
-				  nextPutAll: aToken asHTMLString;
-				  nextPutAll:
-					  '" onclick="checkBrowser(this)">Check this browser</button><p id="browser" class="small">Keeps a connection to the server open for one minute, as a game does. Run it on the Wi-Fi of the venue.</p>';
-				  nextPutAll: self browserCheckScript;
-				  nextPutAll:
-					  '<h2>Technical record</h2><button type="button" onclick="navigator.clipboard.writeText(document.getElementById(''report'').textContent).then(() => { this.textContent = ''Copied'' })">Copy report</button><pre id="report" class="small">';
-				  nextPutAll: aStatus report asHTMLString;
-				  nextPutAll: '</pre>' ]
 ]
 
 { #category : 'running' }

@@ -9,7 +9,7 @@ I am the result of one check of the server, as the status page shows it: what wa
 ## Collaborators:
 
 - `PCServerStatus` makes me.
-- `PCCoordinator` shows me on its status page.
+- `PCStatusPage` shows me on the status page.
 
 ## Public API and Key Messages
 
