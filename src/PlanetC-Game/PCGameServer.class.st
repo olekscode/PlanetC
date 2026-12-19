@@ -397,6 +397,8 @@ PCGameServer >> serveOn: aPortNumber [
 		self class mapPagesAt: #( '/' '/gm' '/projection' ) on: dispatcher ].
 
 	server := self startZincFrom: aPortNumber.
+	"A phone opens several connections while it loads its page, and Zinc refuses them above 32"
+	server maximumNumberOfConcurrentConnections: 200.
 	self enlargeSendBuffer.
 	self log: 'Started a server at localhost:' , server port printString.
 	server delegate: dispatcher

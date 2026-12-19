@@ -316,13 +316,13 @@ PCServerStatus >> releaseVersionsOn: aStream [
 	versions := [
 		            (coordinator database
 			             query:
-			             'SELECT planetc, cormas, game_server, pharo, vm, libraries FROM releases WHERE name = $1'
+			             'SELECT planetc, frontend, cormas, game_server, pharo, vm, libraries FROM releases WHERE name = $1'
 			             with: { coordinator release }) records ]
 		            on: Error
 		            do: [ #(  ) ].
 	versions ifEmpty: [
 		^ self line: 'Versions' is: 'not found in the database' on: aStream ].
-	#( 'PlanetC' 'Cormas' 'Game server' 'Pharo' 'Virtual machine'
+	#( 'PlanetC' 'Frontend' 'Cormas' 'Game server' 'Pharo' 'Virtual machine'
 	   'Libraries' )
 		with: versions first asArray
 		do: [ :name :version |

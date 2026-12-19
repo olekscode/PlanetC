@@ -57,3 +57,21 @@ PCPagesTest >> testServesThePagesOfTheFolder [
 		equals: ZnMimeType applicationJavascript.
 	self assert: (self get: '/assets/missing.js') code equals: 404
 ]
+
+{ #category : 'tests' }
+PCPagesTest >> testServesTwentyPhonesThatKeepTheirConnectionsOpen [
+	"Each phone keeps 2 connections open, such as its WebSocket and one for the files"
+
+	| clients codes |
+	clients := (1 to: 40) collect: [ :each |
+			           ZnClient new
+				           url: 'http://localhost:18200/';
+				           enforceHttpSuccess: false;
+				           yourself ].
+	[
+		codes := clients collect: [ :each |
+				         each get.
+				         each response code ].
+		self assert: codes asSet equals: #( 200 ) asSet ] ensure: [
+		clients do: [ :each | each close ] ]
+]

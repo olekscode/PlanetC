@@ -103,7 +103,7 @@ PCDatabase >> createGame: aCode by: aGameMaster release: aReleaseName with: fiel
 
 { #category : 'schema' }
 PCDatabase >> createSchema [
-	"Create the tables that do not exist yet. Every table has a unique key, so that inserts can ignore a row saved twice. pgcrypto checks the passwords of game masters."
+	"Create the tables that do not exist yet, and the columns added after a table was first created. Every table has a unique key, so that inserts can ignore a row saved twice. pgcrypto checks the passwords of game masters."
 
 	self execute: '
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
@@ -127,6 +127,8 @@ CREATE TABLE IF NOT EXISTS releases (
 	vm text NOT NULL,
 	libraries text NOT NULL DEFAULT '''',
 	created_at timestamptz NOT NULL DEFAULT now());
+
+ALTER TABLE releases ADD COLUMN IF NOT EXISTS frontend text NOT NULL DEFAULT '''';
 
 CREATE TABLE IF NOT EXISTS games (
 	id serial PRIMARY KEY,
@@ -314,14 +316,15 @@ PCDatabase >> saveGameMaster: login password: password isAdmin: aBoolean [
 
 { #category : 'releases' }
 PCDatabase >> saveRelease: aName versions: aDictionary [
-	"Store a release, with the versions of planetc, cormas, game_server, pharo, vm and libraries in aDictionary. A release already stored keeps its versions, so that starting it again does no harm"
+	"Store a release, with the versions of planetc, frontend, cormas, game_server, pharo, vm and libraries in aDictionary. A release already stored keeps its versions, so that starting it again does no harm"
 
 	self
 		query:
-			'INSERT INTO releases (name, planetc, cormas, game_server, pharo, vm, libraries)
-		VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (name) DO NOTHING'
+			'INSERT INTO releases (name, planetc, frontend, cormas, game_server, pharo, vm, libraries)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (name) DO NOTHING'
 		with: { aName }
-			, (#( 'planetc' 'cormas' 'game_server' 'pharo' 'vm' 'libraries' )
+			,
+				(#( 'planetc' 'frontend' 'cormas' 'game_server' 'pharo' 'vm' 'libraries' )
 					 collect: [ :key | aDictionary at: key ])
 ]
 

@@ -94,6 +94,7 @@ PCDatabaseTest >> testReleaseSavedAgainKeepsItsFirstVersions [
 	| versions |
 	versions := {
 		            ('planetc' -> 'aa81094').
+		            ('frontend' -> '9449ac1').
 		            ('cormas' -> '8c26027').
 		            ('game_server' -> 'v0.3.0').
 		            ('pharo' -> 'Pharo-13.1.0').
@@ -105,9 +106,23 @@ PCDatabaseTest >> testReleaseSavedAgainKeepsItsFirstVersions [
 			 yourself).
 	self
 		assert: (database query:
-				 'SELECT name, planetc, cormas, game_server, pharo, vm, libraries FROM releases')
+				 'SELECT name, planetc, frontend, cormas, game_server, pharo, vm, libraries FROM releases')
 				records asArray
 		equals:
-			{ #( '2026-12-18-aa81094' 'aa81094' '8c26027' 'v0.3.0' 'Pharo-13.1.0'
-			   '10.3.1' 'P3 52ee2e9' ) }
+			{ #( '2026-12-18-aa81094' 'aa81094' '9449ac1' '8c26027' 'v0.3.0'
+			   'Pharo-13.1.0' '10.3.1' 'P3 52ee2e9' ) }
+]
+
+{ #category : 'tests' }
+PCDatabaseTest >> testReleasesOfAnOlderDatabaseGetAnEmptyFrontend [
+
+	database execute:
+		'ALTER TABLE releases DROP COLUMN IF EXISTS frontend;
+		INSERT INTO releases (name, planetc, cormas, game_server, pharo, vm) VALUES (''old'', '''', '''', '''', '''', '''')'.
+	database createSchema.
+	self
+		assert:
+			(database query: 'SELECT name, frontend FROM releases') records
+				asArray
+		equals: { #( 'old' '' ) }
 ]
