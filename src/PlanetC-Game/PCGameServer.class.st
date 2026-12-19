@@ -396,8 +396,9 @@ PCGameServer >> serveOn: aPortNumber [
 		ifNotNil: [
 		self class mapPagesAt: #( '/' '/gm' '/projection' ) on: dispatcher ].
 
+	"A phone opens several connections while it loads its page, and Zinc refuses them above 32. Each connection takes 3 places in the table of the virtual machine, which starts with 256: a connection beyond them fails"
+	Smalltalk vm maxExternalSemaphoresSilently: 1024.
 	server := self startZincFrom: aPortNumber.
-	"A phone opens several connections while it loads its page, and Zinc refuses them above 32"
 	server maximumNumberOfConcurrentConnections: 200.
 	self enlargeSendBuffer.
 	self log: 'Started a server at localhost:' , server port printString.
