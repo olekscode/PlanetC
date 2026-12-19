@@ -19,6 +19,37 @@ PCGameServer class >> image: aFileName [
 		binaryReadStreamDo: [ :stream | stream upToEnd ]
 ]
 
+{ #category : 'pages' }
+PCGameServer class >> map: aPath to: aFile cacheControl: aString on: aDispatcher [
+
+	aDispatcher map: aPath to: [ :request :response |
+			response entity: (ZnEntity
+					 with: (aFile binaryReadStreamDo: [ :stream | stream upToEnd ])
+					 type: (ZnMimeType forFilenameExtension: aFile extension)).
+			response headers at: 'Cache-Control' put: aString.
+			response ]
+]
+
+{ #category : 'pages' }
+PCGameServer class >> mapPagesAt: somePaths on: aDispatcher [
+	"Serve every file of the pages folder at its own path, and the page at each of somePaths. All the paths share one page, which shows the screens of its address"
+
+	| folder |
+	folder := self pagesFolder asFileReference.
+	folder allFiles do: [ :file |
+			self
+				map: '/' , (file relativeTo: folder) pathString
+				to: file
+				cacheControl: 'max-age=86400'
+				on: aDispatcher ].
+	somePaths do: [ :path |
+			self
+				map: path
+				to: folder / 'index.html'
+				cacheControl: 'no-store'
+				on: aDispatcher ]
+]
+
 { #category : 'accessing' }
 PCGameServer class >> pagesFolder [
 
@@ -284,17 +315,6 @@ PCGameServer >> isProjection: aClient [
 ]
 
 { #category : 'pages' }
-PCGameServer >> map: aPath to: aFile cacheControl: aString on: aDispatcher [
-
-	aDispatcher map: aPath to: [ :request :response |
-			response entity: (ZnEntity
-					 with: (aFile binaryReadStreamDo: [ :stream | stream upToEnd ])
-					 type: (ZnMimeType forFilenameExtension: aFile extension)).
-			response headers at: 'Cache-Control' put: aString.
-			response ]
-]
-
-{ #category : 'pages' }
 PCGameServer >> mapOldPagesOn: dispatcher [
 	self mapSharedFilesOn: dispatcher.
 	dispatcher map: '/' to: [ :request :response |
@@ -329,26 +349,6 @@ PCGameServer >> mapOldPagesOn: dispatcher [
 		response entity: (ZnEntity with: (self class image: 'bird.png') type: (ZnMimeType fromString: 'image/png')) ].
 	dispatcher map: '/icons/poussin.png' to: [ :request :response |
 		response entity: (ZnEntity with: (self class image: 'poussin.png') type: (ZnMimeType fromString: 'image/png')) ].
-]
-
-{ #category : 'pages' }
-PCGameServer >> mapPagesFrom: aFolder on: aDispatcher [
-	"Serve every file of the folder at its own path. The players, the game master and the projection share one page, which shows the screens of its address"
-
-	| folder |
-	folder := aFolder asFileReference.
-	folder allFiles do: [ :file |
-			self
-				map: '/' , (file relativeTo: folder) pathString
-				to: file
-				cacheControl: 'max-age=86400'
-				on: aDispatcher ].
-	#( '/' '/gm' '/projection' ) do: [ :path |
-			self
-				map: path
-				to: folder / 'index.html'
-				cacheControl: 'no-store'
-				on: aDispatcher ]
 ]
 
 { #category : 'as yet unclassified' }
@@ -393,7 +393,8 @@ PCGameServer >> serveOn: aPortNumber [
 		to: [ :request :response | wsDelegate handleRequest: request ].
 	self class pagesFolder
 		ifNil: [ self mapOldPagesOn: dispatcher ]
-		ifNotNil: [ :folder | self mapPagesFrom: folder on: dispatcher ].
+		ifNotNil: [
+		self class mapPagesAt: #( '/' '/gm' '/projection' ) on: dispatcher ].
 
 	server := self startZincFrom: aPortNumber.
 	self enlargeSendBuffer.

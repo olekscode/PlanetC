@@ -11,7 +11,8 @@ Class {
 		'folder',
 		'launcher',
 		'coordinator',
-		'environment'
+		'environment',
+		'previousFolder'
 	],
 	#category : 'PlanetC-Online-Tests',
 	#package : 'PlanetC-Online-Tests'
@@ -28,8 +29,9 @@ PCCoordinatorTest >> createGameWith: aToken [
 			            ('description' -> 'Seconde B').
 			            ('businessType' -> 'Education').
 			            ('gameType' -> 'Public') } asDictionary.
-	self assert: response code equals: 303.
-	^ (response location copyAfter: $/) copyUpTo: $/
+	self assert: response code equals: 200.
+	^ (((STONJSON fromString: response contents) at: 'address')
+		   copyAfter: $/) copyUpTo: $/
 ]
 
 { #category : 'running' }
@@ -44,15 +46,24 @@ PCCoordinatorTest >> get: aPath [
 ]
 
 { #category : 'running' }
-PCCoordinatorTest >> openGamesOf: aLogin password: aPassword [
-	"Answer the codes of the games offered to continue after logging in"
+PCCoordinatorTest >> logIn: aLogin password: aPassword [
 
-	| page |
-	page := (self post: '/login' fields: {
-			         ('login' -> aLogin).
-			         ('password' -> aPassword) } asDictionary) contents.
-	^ (page allRangesOfRegexMatches: 'g/[A-Z0-9]+/gm') asSet collect: [
-		  :range | page copyFrom: range first + 2 to: range last - 3 ]
+	^ self post: '/login' fields: {
+			  ('login' -> aLogin).
+			  ('password' -> aPassword) } asDictionary
+]
+
+{ #category : 'running' }
+PCCoordinatorTest >> openGamesOf: aToken [
+	"Answer the codes of the games that the home page offers to continue"
+
+	| response |
+	response := self
+		            post: '/open-games'
+		            fields: { ('token' -> aToken) } asDictionary.
+	^ ((STONJSON fromString: response contents) at: 'games')
+		  collect: [ :each | each at: 'code' ]
+		  as: Set
 ]
 
 { #category : 'running' }
@@ -81,7 +92,13 @@ PCCoordinatorTest >> post: aPath fields: aDictionary [
 { #category : 'running' }
 PCCoordinatorTest >> setUp [
 
+	| pages |
 	super setUp.
+	previousFolder := PCGameServer pagesFolder.
+	pages := FileSystem memory root / 'dist'.
+	pages ensureCreateDirectory.
+	pages / 'index.html' writeStreamDo: [ :stream | stream << 'the page' ].
+	PCGameServer pagesFolder: pages.
 	database := PCDatabase url: PCDatabaseRecorderTest databaseUrl.
 	PCDatabaseRecorderTest newGameIn: database.
 	database
@@ -117,6 +134,7 @@ PCCoordinatorTest >> tearDown [
 	launcher stopAll.
 	database close.
 	folder ensureDeleteAll.
+	PCGameServer pagesFolder: previousFolder.
 	super tearDown
 ]
 
@@ -182,14 +200,38 @@ PCCoordinatorTest >> testGamesLeftWithASettingsFileStartAgain [
 
 { #category : 'tests' }
 PCCoordinatorTest >> testLoggedInGameMasterSeesTheStatusReport [
+	"From the home page, or with the login form of the status page itself, which works without the home page"
 
-	| response |
-	response := self get: '/status?token='
+	| fromHome fromItsForm |
+	fromHome := self get: '/status?token='
 		            ,
 		            (self tokenOf: 'pierre.bommel' password: 'p1')
 			            urlEncoded.
-	self assert: response code equals: 200.
-	self assert: (response contents includesSubstring: 'id="report"')
+	fromItsForm := self post: '/status' fields: {
+			               ('login' -> 'pierre.bommel').
+			               ('password' -> 'p1') } asDictionary.
+	{
+		fromHome.
+		fromItsForm } do: [ :response |
+			self assert: response code equals: 200.
+			self assert: (response contents includesSubstring: 'id="report"') ]
+]
+
+{ #category : 'tests' }
+PCCoordinatorTest >> testLoginGivesTheOpenGames [
+
+	| code answer game |
+	code := self createGameWith:
+		        (self tokenOf: 'pierre.bommel' password: 'p1').
+	answer := STONJSON fromString:
+		          (self logIn: 'pierre.bommel' password: 'p1') contents.
+	game := (answer at: 'games') first.
+	self assert: (answer at: 'games') size equals: 1.
+	self assert: (game at: 'organisation') equals: 'Lycée Sainte-Anne'.
+	self assert:
+		((game at: 'gameMasterPage') beginsWith: 'g/' , code , '/gm#token=').
+	self assert: ((game at: 'projection') beginsWith:
+			 'g/' , code , '/projection#token=')
 ]
 
 { #category : 'tests' }
@@ -213,31 +255,37 @@ PCCoordinatorTest >> testOnlyALoggedInGameMasterGetsTheEchoOfTheBrowserCheck [
 { #category : 'tests' }
 PCCoordinatorTest >> testOpenGamesOfTheirCreatorOrAnAdministratorAreOffered [
 
-	| pierre souad |
-	pierre := self createGameWith:
-		          (self tokenOf: 'pierre.bommel' password: 'p1').
+	| pierreToken pierre souad |
+	pierreToken := self tokenOf: 'pierre.bommel' password: 'p1'.
+	pierre := self createGameWith: pierreToken.
 	souad := self createGameWith:
 		         (self tokenOf: 'souad.merbouti' password: 's1').
+	self assert: (self openGamesOf: pierreToken) equals: { pierre } asSet.
 	self
-		assert: (self openGamesOf: 'pierre.bommel' password: 'p1')
-		equals: { pierre } asSet.
-	self
-		assert: (self openGamesOf: 'oleksandr.zaitsev' password: 'o1')
+		assert:
+		(self openGamesOf:
+			 (self tokenOf: 'oleksandr.zaitsev' password: 'o1'))
 		equals: {
 				pierre.
 				souad } asSet.
 	database execute:
 		'UPDATE games SET status = ''closed'' WHERE code = ''' , pierre
 		, ''''.
-	self assert:
-		(self openGamesOf: 'pierre.bommel' password: 'p1') isEmpty
+	self assertEmpty: (self openGamesOf: pierreToken)
+]
+
+{ #category : 'tests' }
+PCCoordinatorTest >> testServesTheHomePage [
+
+	self assert: (self get: '/') contents equals: 'the page'
 ]
 
 { #category : 'tests' }
 PCCoordinatorTest >> testWrongPasswordOrTokenGetsNothing [
 
-	self assert:
-		(self tokenOf: 'pierre.bommel' password: 'wrong') isEmpty.
+	self
+		assert: (self logIn: 'pierre.bommel' password: 'wrong') code
+		equals: 403.
 	self
 		assert: (self post: '/games' fields: {
 					 ('token' -> 'forged.token').
@@ -252,20 +300,18 @@ PCCoordinatorTest >> testWrongPasswordOrTokenGetsNothing [
 			firstFieldOfFirstRecord
 		equals: 1.
 	self
+		assert: (self
+				 post: '/open-games'
+				 fields: { ('token' -> 'forged.token') } asDictionary) code
+		equals: 403.
+	self
 		assert: (self get: '/status?token=forged.token') code
 		equals: 403
 ]
 
 { #category : 'running' }
 PCCoordinatorTest >> tokenOf: aLogin password: aPassword [
-	"Log in as a game master and answer the token that the page of their games holds"
 
-	| page marker start |
-	page := (self post: '/login' fields: {
-			         ('login' -> aLogin).
-			         ('password' -> aPassword) } asDictionary) contents.
-	marker := 'name="token" value="'.
-	start := page indexOfSubCollection: marker.
-	start = 0 ifTrue: [ ^ '' ].
-	^ (page copyFrom: start + marker size to: page size) copyUpTo: $"
+	^ (STONJSON fromString:
+		   (self logIn: aLogin password: aPassword) contents) at: 'token'
 ]

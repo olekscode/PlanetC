@@ -3,9 +3,9 @@ I am the home page of Planet C online, where game masters log in, create a game 
 
 ## Responsibility:
 
-- I serve plain HTML forms, with nothing kept in the browser: the login, then the open games of the game master (all of them for an administrator) and the form of a new game. The login token is in the links and in a hidden field of the form. My only scripts are on the status page: the ""Copy report"" button and the check of the browser.
-- I show the status of the server to any logged-in game master, at `/status`, and run a full test when its form is sent. At `/echo` I send back the messages of the WebSocket of the browser check, for a logged-in game master.
-- I create a game: I store it in the database with a new code, choose a free port, write its settings file, start it through my launcher and wait until it answers. Then I send the game master to its page, with the token after the `#` of the address.
+- I serve the home page from the pages folder (`PCGameServer class>>pagesFolder:`) at `/home`, and answer its requests with JSON: `/login` and `/open-games` give a token and the open games of the game master (all of them for an administrator), `/games` creates a game and gives the address of its page. Without the pages folder, I serve plain HTML forms instead.
+- I show the status of the server to any logged-in game master, at `/status`, and run a full test when its form is sent. This page is plain HTML with its own login form, so that it works when the pages folder is broken. At `/echo` I send back the messages of the WebSocket of the browser check, for a logged-in game master.
+- I create a game: I store it in the database with a new code, choose a free port, write its settings file, start it through my launcher and wait until it answers. The address of its page has the token after the `#`.
 - I write `games.map`, the code and port of each running game, which Apache reads as a `RewriteMap` to pass `/g/<code>/` on to the game.
 
 ## Collaborators:
@@ -158,34 +158,25 @@ function checkBrowser(button) {
 
 { #category : 'requests' }
 PCCoordinator >> createGame: aRequest [
-	"Create the game of the form, start it and send the game master to its page"
+	"Create the game that the organization form describes, start it and answer the address of its game master page"
 
 	| fields gameMaster code |
-	aRequest method = #POST ifFalse: [
-		^ self page: self loginForm status: 200 ].
 	fields := aRequest entity.
 	gameMaster := [ tokens gameMasterFrom: (fields at: 'token') ]
 		              on: PCLoginRefused
-		              do: [
-		              ^ self
-			                page: (self loginForm: 'Please log in again.')
-			                status: 403 ].
+		              do: [ ^ self json: Dictionary new status: 403 ].
 	code := self startGameOf: gameMaster with: fields.
-	code ifEmpty: [
-			^ self
-				  page: (self loginForm:
-						   'The game could not start. Please log in and try again.')
-				  status: 503 ].
-	^ (ZnResponse statusLine: ZnStatusLine seeOther)
-		  setLocation: (self
-				   address: 'gm'
-				   ofGame: code
-				   token: (fields at: 'token')
-				   identity: {
-						   (fields at: 'organisation').
-						   (fields at: 'businessType').
-						   (fields at: 'gameType') });
-		  yourself
+	code ifEmpty: [ ^ self json: Dictionary new status: 503 ].
+	^ self
+		  json: { ('address' -> (self
+				    address: 'gm'
+				    ofGame: code
+				    token: (fields at: 'token')
+				    identity: {
+						    (fields at: 'organisation').
+						    (fields at: 'businessType').
+						    (fields at: 'gameType') })) } asDictionary
+		  status: 200
 ]
 
 { #category : 'accessing' }
@@ -255,7 +246,15 @@ PCCoordinator >> gameAnswersOn: aPort [
 	^ false
 ]
 
-{ #category : 'pages' }
+{ #category : 'requests' }
+PCCoordinator >> gameMasterWithPassword: fields [
+
+	^ database
+		  gameMasterLogin: (fields at: 'login')
+		  password: (fields at: 'password')
+]
+
+{ #category : 'old pages' }
 PCCoordinator >> gamesPageOf: aGameMaster [
 	"The games the game master can continue, the form to create a new one, and a link to the status of the server. The token in the links and the form keeps them logged in"
 
@@ -311,7 +310,142 @@ PCCoordinator >> gamesPageOf: aGameMaster [
 ]
 
 { #category : 'requests' }
+PCCoordinator >> giveOpenGames: aRequest [
+	"Answer the same as logIn:, for a home page that has a token already, such as after a reload or at the end of a game"
+
+	^ [
+		  self
+			  json: (self openGamesOf:
+					   (tokens gameMasterFrom: (aRequest entity at: 'token')))
+			  status: 200 ]
+		  on: PCLoginRefused
+		  do: [ self json: Dictionary new status: 403 ]
+]
+
+{ #category : 'requests' }
+PCCoordinator >> json: anObject status: aCode [
+
+	^ (ZnResponse statusLine: (ZnStatusLine code: aCode))
+		  entity: (ZnEntity json: (STONJSON toString: anObject));
+		  yourself
+]
+
+{ #category : 'requests' }
 PCCoordinator >> logIn: aRequest [
+	"Check the login and password, and answer the token and the open games of the game master"
+
+	^ [
+		  self
+			  json:
+			  (self openGamesOf: (self gameMasterWithPassword: aRequest entity))
+			  status: 200 ]
+		  on: PCLoginRefused
+		  do: [ self json: Dictionary new status: 403 ]
+]
+
+{ #category : 'pages' }
+PCCoordinator >> loginForm [
+
+	^ self loginForm: ''
+]
+
+{ #category : 'pages' }
+PCCoordinator >> loginForm: aMessage [
+
+	^ self loginForm: aMessage sentTo: 'login'
+]
+
+{ #category : 'pages' }
+PCCoordinator >> loginForm: aMessage sentTo: aPath [
+
+	^ String streamContents: [ :stream |
+			  stream
+				  nextPutAll: '<form method="post" action="';
+				  nextPutAll: aPath;
+				  nextPutAll: '">
+<label>Login <input name="login" required autocomplete="username" autocapitalize="none"></label>
+<label>Password <input name="password" type="password" required autocomplete="current-password"></label>
+<button type="submit">Log in</button></form><p class="error">';
+				  nextPutAll: aMessage asHTMLString;
+				  nextPutAll: '</p>' ]
+]
+
+{ #category : 'old pages' }
+PCCoordinator >> mapOldPagesOn: aDispatcher [
+	"The plain forms, for a server that does not have the pages folder"
+
+	aDispatcher
+		map: '/'
+		to: [ :request :response | self page: self loginForm status: 200 ];
+		map: '/login'
+		to: [ :request :response |
+			mutex critical: [ self oldLogIn: request ] ];
+		map: '/games' to: [ :request :response |
+			mutex critical: [ self oldCreateGame: request ] ]
+]
+
+{ #category : 'running' }
+PCCoordinator >> mapPagesOn: aDispatcher [
+	"The home page has its own path, because the page at / is the one of the players in a local game"
+
+	PCGameServer mapPagesAt: #( '/home' ) on: aDispatcher.
+	aDispatcher
+		map: '/' to: [ :request :response | ZnResponse redirect: 'home' ];
+		map: '/login'
+		to: [ :request :response | mutex critical: [ self logIn: request ] ];
+		map: '/open-games' to: [ :request :response |
+			mutex critical: [ self giveOpenGames: request ] ];
+		map: '/games'
+		to: [ :request :response |
+			mutex critical: [ self createGame: request ] ]
+]
+
+{ #category : 'games' }
+PCCoordinator >> newCode [
+	"Answer a code of 4 characters, easy to read and type, that no game ever had"
+
+	| code |
+	[
+		code := (String new: 4) collect: [ :each |
+			        'ABCDEFGHJKMNPQRSTUVWXYZ23456789' atRandom ].
+		database hasGameCode: code ] whileTrue.
+	^ code
+]
+
+{ #category : 'old pages' }
+PCCoordinator >> oldCreateGame: aRequest [
+	"Create the game of the form, start it and send the game master to its page"
+
+	| fields gameMaster code |
+	aRequest method = #POST ifFalse: [
+		^ self page: self loginForm status: 200 ].
+	fields := aRequest entity.
+	gameMaster := [ tokens gameMasterFrom: (fields at: 'token') ]
+		              on: PCLoginRefused
+		              do: [
+		              ^ self
+			                page: (self loginForm: 'Please log in again.')
+			                status: 403 ].
+	code := self startGameOf: gameMaster with: fields.
+	code ifEmpty: [
+			^ self
+				  page: (self loginForm:
+						   'The game could not start. Please log in and try again.')
+				  status: 503 ].
+	^ (ZnResponse statusLine: ZnStatusLine seeOther)
+		  setLocation: (self
+				   address: 'gm'
+				   ofGame: code
+				   token: (fields at: 'token')
+				   identity: {
+						   (fields at: 'organisation').
+						   (fields at: 'businessType').
+						   (fields at: 'gameType') });
+		  yourself
+]
+
+{ #category : 'old pages' }
+PCCoordinator >> oldLogIn: aRequest [
 	"Check the login and password of the form, and answer the page of the game master's games"
 
 	| gameMaster |
@@ -329,34 +463,37 @@ PCCoordinator >> logIn: aRequest [
 	^ self page: (self gamesPageOf: gameMaster) status: 200
 ]
 
-{ #category : 'pages' }
-PCCoordinator >> loginForm [
+{ #category : 'requests' }
+PCCoordinator >> openGamesOf: aGameMaster [
+	"Answer what the home page shows to a logged-in game master: a new token, and the games they can continue with the addresses of their pages"
 
-	^ self loginForm: ''
-]
-
-{ #category : 'pages' }
-PCCoordinator >> loginForm: aMessage [
-
-	^ String streamContents: [ :stream |
-			  stream nextPutAll: '<form method="post" action="login">
-<label>Login <input name="login" required autocomplete="username" autocapitalize="none"></label>
-<label>Password <input name="password" type="password" required autocomplete="current-password"></label>
-<button type="submit">Log in</button></form><p class="error">'.
-			  stream nextPutAll: aMessage asHTMLString.
-			  stream nextPutAll: '</p>' ]
-]
-
-{ #category : 'games' }
-PCCoordinator >> newCode [
-	"Answer a code of 4 characters, easy to read and type, that no game ever had"
-
-	| code |
-	[
-		code := (String new: 4) collect: [ :each |
-			        'ABCDEFGHJKMNPQRSTUVWXYZ23456789' atRandom ].
-		database hasGameCode: code ] whileTrue.
-	^ code
+	| token |
+	token := tokens tokenFor: aGameMaster.
+	^ {
+		  ('login' -> aGameMaster login).
+		  ('token' -> token).
+		  ('games'
+		   -> ((database openGamesFor: aGameMaster) collect: [ :each |
+					    | identity |
+					    identity := {
+						                each second.
+						                each fourth.
+						                each fifth }.
+					    {
+						    ('code' -> each first).
+						    ('organisation' -> each second).
+						    ('description' -> each third).
+						    ('creator' -> each sixth).
+						    ('gameMasterPage' -> (self
+							      address: 'gm'
+							      ofGame: each first
+							      token: token
+							      identity: identity)).
+						    ('projection' -> (self
+							      address: 'projection'
+							      ofGame: each first
+							      token: token
+							      identity: identity)) } asDictionary ])) } asDictionary
 ]
 
 { #category : 'pages' }
@@ -416,21 +553,33 @@ PCCoordinator >> setEnvironment: anEnvironment folder: aFolder launcher: aLaunch
 
 { #category : 'requests' }
 PCCoordinator >> showStatus: aRequest [
-	"Answer the status page of the server to a logged-in game master. Its form asks for a full test first"
+	"Answer the status page of the server to a logged-in game master. Its form asks for a full test first. Without a token, it has its own login form, because it must work when the home page doesn't"
 
-	| token gameMaster status |
-	token := aRequest method = #POST
-		         ifTrue: [ aRequest entity at: 'token' ifAbsent: [ '' ] ]
-		         ifFalse: [ aRequest uri queryAt: 'token' ifAbsent: [ '' ] ].
-	gameMaster := [ tokens gameMasterFrom: token ]
+	| isLogin gameMaster status |
+	isLogin := aRequest method = #POST and: [
+		           aRequest entity includesField: 'password' ].
+	gameMaster := [
+		              isLogin
+			              ifTrue: [
+			              self gameMasterWithPassword: aRequest entity ]
+			              ifFalse: [
+			              tokens gameMasterFrom: (self tokenOf: aRequest) ] ]
 		              on: PCLoginRefused
 		              do: [
-		              ^ self
-			                page: (self loginForm: 'Please log in again.')
-			                status: 403 ].
+				              ^ self
+					                page: (self
+							                 loginForm: (isLogin
+									                  ifTrue: [ 'Wrong login or password.' ]
+									                  ifFalse: [ 'Please log in.' ])
+							                 sentTo: 'status')
+					                status: 403 ].
 	status := PCServerStatus of: self.
-	aRequest method = #POST ifTrue: [ status runFullTestBy: gameMaster ].
-	^ self page: (self statusPageOf: status token: token) status: 200
+	(aRequest method = #POST and: [ isLogin not ]) ifTrue: [
+		status runFullTestBy: gameMaster ].
+	^ self
+		  page:
+		  (self statusPageOf: status token: (tokens tokenFor: gameMaster))
+		  status: 200
 ]
 
 { #category : 'games' }
@@ -473,18 +622,14 @@ PCCoordinator >> startGamesLeftRunning [
 
 { #category : 'running' }
 PCCoordinator >> startOn: aPortNumber [
-	"Serve the pages of the game masters on the local address, where Apache passes the requests on, and start again the games left running. One request at a time, except the browser check: the database connection is shared, and two new games must not take the same port"
+	"Serve the home page and its requests on the local address, where Apache passes the requests on, and start again the games left running. One request at a time, except the browser check: the database connection is shared, and two new games must not take the same port"
 
 	| dispatcher |
 	dispatcher := ZnDispatcherDelegate new.
+	PCGameServer pagesFolder
+		ifNil: [ self mapOldPagesOn: dispatcher ]
+		ifNotNil: [ self mapPagesOn: dispatcher ].
 	dispatcher
-		map: '/'
-		to: [ :request :response | self page: self loginForm status: 200 ];
-		map: '/login'
-		to: [ :request :response | mutex critical: [ self logIn: request ] ];
-		map: '/games'
-		to: [ :request :response |
-			mutex critical: [ self createGame: request ] ];
 		map: '/status'
 		to: [ :request :response |
 			mutex critical: [ self showStatus: request ] ];
@@ -554,6 +699,14 @@ PCCoordinator >> stop [
 
 	server stop.
 	database close
+]
+
+{ #category : 'requests' }
+PCCoordinator >> tokenOf: aRequest [
+
+	^ aRequest method = #POST
+		  ifTrue: [ aRequest entity at: 'token' ifAbsent: [ '' ] ]
+		  ifFalse: [ aRequest uri queryAt: 'token' ifAbsent: [ '' ] ]
 ]
 
 { #category : 'accessing' }
