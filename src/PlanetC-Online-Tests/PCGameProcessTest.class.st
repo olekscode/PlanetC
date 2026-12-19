@@ -12,7 +12,8 @@ Class {
 		'process',
 		'closed',
 		'settingsFile',
-		'folder'
+		'folder',
+		'previousFolder'
 	],
 	#category : 'PlanetC-Online-Tests',
 	#package : 'PlanetC-Online-Tests'
@@ -110,6 +111,8 @@ PCGameProcessTest >> proceedUntil: aPhaseName [
 PCGameProcessTest >> setUp [
 
 	super setUp.
+	previousFolder := PCGameServer pagesFolder.
+	PCGameServer pagesFolder: PCPagesTest newPagesFolder.
 	folder := (FileLocator temp / 'planetc-game-process-test')
 		          ensureDeleteAll;
 		          ensureCreateDirectory;
@@ -151,6 +154,7 @@ PCGameProcessTest >> tearDown [
 	process stop.
 	database close.
 	folder ensureDeleteAll.
+	PCGameServer pagesFolder: previousFolder.
 	super tearDown
 ]
 

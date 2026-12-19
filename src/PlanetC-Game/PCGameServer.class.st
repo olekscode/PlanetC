@@ -13,12 +13,6 @@ Class {
 	#package : 'PlanetC-Game'
 }
 
-{ #category : 'as yet unclassified' }
-PCGameServer class >> image: aFileName [
-	^ ((IceRepository registry detect: [ :r | r name = 'PlanetC' ]) location / 'images' / aFileName)
-		binaryReadStreamDo: [ :stream | stream upToEnd ]
-]
-
 { #category : 'pages' }
 PCGameServer class >> map: aPath to: aFile cacheControl: aString on: aDispatcher [
 
@@ -35,6 +29,9 @@ PCGameServer class >> mapPagesAt: somePaths on: aDispatcher [
 	"Serve every file of the pages folder at its own path, and the page at each of somePaths. All the paths share one page, which shows the screens of its address"
 
 	| folder |
+	self pagesFolder ifNil: [
+			self error:
+				'Planet C does not know where its pages are. Set the folder with PCGameServer pagesFolder:' ].
 	folder := self pagesFolder asFileReference.
 	folder allFiles do: [ :file |
 			self
@@ -58,14 +55,9 @@ PCGameServer class >> pagesFolder [
 
 { #category : 'accessing' }
 PCGameServer class >> pagesFolder: aFileReference [
-	"Serve the built pages of this folder, the dist folder of planetc-frontend-simple, in the games that start from now on. With nil, serve the pages of the web folder of PlanetC"
+	"Serve the built pages of this folder, the dist folder of planetc-frontend-simple, in the games that start from now on"
 
 	PagesFolder := aFileReference
-]
-
-{ #category : 'as yet unclassified' }
-PCGameServer class >> web: aFileName [
-	^ ((IceRepository registry detect: [ :r | r name = 'PlanetC' ]) location / 'web' / aFileName) contents
 ]
 
 { #category : 'projection' }
@@ -186,22 +178,15 @@ PCGameServer >> game: anObject [
 ]
 
 { #category : 'as yet unclassified' }
-PCGameServer >> gameMasterPage [
-	^ self class web: 'gm.html'
-]
-
-{ #category : 'as yet unclassified' }
 PCGameServer >> handleData: aDictionary forClient: aClient [
 	| type |
 	[ type := aDictionary at: 'type' ifAbsent: [ ^ self ].
 	type = 'ping' ifTrue: [ ^ aClient sendPongMessage ].
-	type = 'projectionLogin' ifTrue: [ ^ self acceptProjection: aClient ].
 	(type beginsWith: 'gm') ifTrue: [ ^ self handleGameMasterRequest: aDictionary from: aClient ].
 	type = 'move' ifTrue: [ ^ game submit: (aDictionary at: 'harvesterCells') from: aClient ].
 	type = 'protect' ifTrue: [ ^ game submit: (aDictionary at: 'cells') from: aClient ] ]
 		on: Error
 		do: [ :e | self log: 'Bad message from ', aClient name, ': ', e messageText ]
-
 ]
 
 { #category : 'as yet unclassified' }
@@ -251,11 +236,6 @@ PCGameServer >> handleGameMasterRequest: aDictionary from: aClient [
 				at: 'secondsLeft' put: game secondsLeft ].
 		^ aClient sendMessage: reply ].
 
-	type = 'gmGrid' ifTrue: [
-		game phase = 'lobby' ifFalse: [ game broadcastState ].
-		game phase = 'householdsDone' ifTrue: [ game broadcastMoves ].
-		^ self ].
-
 	type = 'gmStart' ifTrue: [
 		game phase = 'lobby' ifFalse: [ ^ answer value: 'alreadyStarted' ].
 		canStart ifFalse: [ ^ answer value: 'missingRoles' ].
@@ -279,17 +259,11 @@ PCGameServer >> handleGameMasterRequest: aDictionary from: aClient [
 	type = 'gmFinish' ifTrue: [ ^ answer value: game finish ].
 	(type = 'gmClose' and: [ aClient role = PCGameMasterRole ]) ifTrue: [ ^ answer value: self closeGame ].
 
-	type = 'gmShowCharts' ifTrue: [
-		^ self broadcast: (game resultsMessage at: 'type' put: 'charts'; yourself) ].
-
 	type = 'gmShow' ifTrue: [
 		shown := aDictionary at: 'shown'.
 		^ self clients
 			select: [ :each | (self isProjection: each) and: [ each isConnected ] ]
 			thenDo: [ :each | self sendShownTo: each ] ].
-	type = 'gmShowQr' ifTrue: [ ^ self broadcast: (Dictionary new at: 'type' put: 'showQr'; at: 'show' put: (aDictionary at: 'show'); yourself) ].
-	type = 'gmShowTab' ifTrue: [ ^ self broadcast: (Dictionary new at: 'type' put: 'showTab'; at: 'tab' put: (aDictionary at: 'tab'); yourself) ].
-	type = 'gmShowBirds' ifTrue: [ ^ self broadcast: (Dictionary new at: 'type' put: 'showBirds'; at: 'show' put: (aDictionary at: 'show'); yourself) ].
 
 	type = 'gmMove' ifTrue: [
 		^ answer value: (game
@@ -312,43 +286,6 @@ PCGameServer >> initialize [
 { #category : 'projection' }
 PCGameServer >> isProjection: aClient [
 	^ self projection isProjection: aClient
-]
-
-{ #category : 'pages' }
-PCGameServer >> mapOldPagesOn: dispatcher [
-	self mapSharedFilesOn: dispatcher.
-	dispatcher map: '/' to: [ :request :response |
-		response entity: (ZnEntity html: (self class web: 'index.html')).
-		response headers at: 'Cache-Control' put: 'no-store'.
-		response ].
-	dispatcher map: '/style.css' to: [ :request :response |
-		response entity: (ZnEntity with: (self class web: 'style.css') type: (ZnMimeType fromString: 'text/css')).
-		response headers at: 'Cache-Control' put: 'no-store'.
-		response ].
-	dispatcher map: '/app.js' to: [ :request :response |
-		response entity: (ZnEntity with: (self class web: 'app.js') type: (ZnMimeType fromString: 'application/javascript')).
-		response headers at: 'Cache-Control' put: 'no-store'.
-		response ].
-	dispatcher map: '/gm' to: [ :request :response |
-		response entity: (ZnEntity html: (self class web: 'gm.html')).
-		response headers at: 'Cache-Control' put: 'no-store'.
-		response ].
-	dispatcher map: '/gm.css' to: [ :request :response |
-		response entity: (ZnEntity with: (self class web: 'gm.css') type: (ZnMimeType fromString: 'text/css')).
-		response headers at: 'Cache-Control' put: 'no-store'.
-		response ].
-	dispatcher map: '/gm.js' to: [ :request :response |
-		response entity: (ZnEntity with: (self class web: 'gm.js') type: (ZnMimeType fromString: 'application/javascript')).
-		response headers at: 'Cache-Control' put: 'no-store'.
-		response ].
-	dispatcher map: '/charts.js' to: [ :request :response |
-		response entity: (ZnEntity with: (self class web: 'charts.js') type: (ZnMimeType fromString: 'application/javascript')).
-		response headers at: 'Cache-Control' put: 'no-store'.
-		response ].
-	dispatcher map: '/icons/bird.png' to: [ :request :response |
-		response entity: (ZnEntity with: (self class image: 'bird.png') type: (ZnMimeType fromString: 'image/png')) ].
-	dispatcher map: '/icons/poussin.png' to: [ :request :response |
-		response entity: (ZnEntity with: (self class image: 'poussin.png') type: (ZnMimeType fromString: 'image/png')) ].
 ]
 
 { #category : 'as yet unclassified' }
@@ -391,10 +328,7 @@ PCGameServer >> serveOn: aPortNumber [
 	dispatcher
 		map: '/ws'
 		to: [ :request :response | wsDelegate handleRequest: request ].
-	self class pagesFolder
-		ifNil: [ self mapOldPagesOn: dispatcher ]
-		ifNotNil: [
-		self class mapPagesAt: #( '/' '/gm' '/projection' ) on: dispatcher ].
+	self class mapPagesAt: #( '/' '/gm' '/projection' ) on: dispatcher.
 
 	"A phone opens several connections while it loads its page, and Zinc refuses them above 32. Each connection takes 3 places in the table of the virtual machine, which starts with 256: a connection beyond them fails"
 	Smalltalk vm maxExternalSemaphoresSilently: 1024.

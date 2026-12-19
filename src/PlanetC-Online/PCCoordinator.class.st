@@ -3,7 +3,7 @@ I am the home page of Planet C online, where game masters log in, create a game 
 
 ## Responsibility:
 
-- I serve the home page from the pages folder (`PCGameServer class>>pagesFolder:`) at `/home`, and answer its requests with JSON: `/login` and `/open-games` give a token and the open games of the game master (all of them for an administrator), `/games` creates a game and gives the address of its page. Without the pages folder, I serve plain HTML forms instead.
+- I serve the home page from the pages folder (`PCGameServer class>>pagesFolder:`) at `/home`, and answer its requests with JSON: `/login` and `/open-games` give a token and the open games of the game master (all of them for an administrator), `/games` creates a game and gives the address of its page.
 - I show the status of the server to any logged-in game master, at `/status`, and run a full test when its form is sent. This page is plain HTML with its own login form, so that it works when the pages folder is broken. At `/echo` I send back the messages of the WebSocket of the browser check, for a logged-in game master.
 - I create a game: I store it in the database with a new code, choose a free port, write its settings file, start it through my launcher and wait until it answers. The address of its page has the token after the `#`.
 - I write `games.map`, the code and port of each running game, which Apache reads as a `RewriteMap` to pass `/g/<code>/` on to the game.
@@ -193,8 +193,7 @@ PCCoordinator >> echo: aRequest [
 		tokens gameMasterFrom:
 			(aRequest uri queryAt: 'token' ifAbsent: [ '' ]) ]
 		on: PCLoginRefused
-		do: [
-		^ self page: (self loginForm: 'Please log in again.') status: 403 ].
+		do: [ ^ self json: Dictionary new status: 403 ].
 	^ (ZnWebSocketDelegate handler: [ :webSocket |
 			   | until |
 			   until := DateAndTime now + 2 minutes.
@@ -254,61 +253,6 @@ PCCoordinator >> gameMasterWithPassword: fields [
 		  password: (fields at: 'password')
 ]
 
-{ #category : 'old pages' }
-PCCoordinator >> gamesPageOf: aGameMaster [
-	"The games the game master can continue, the form to create a new one, and a link to the status of the server. The token in the links and the form keeps them logged in"
-
-	| token games |
-	token := tokens tokenFor: aGameMaster.
-	games := database openGamesFor: aGameMaster.
-	^ String streamContents: [ :stream |
-			  games ifNotEmpty: [
-					  stream nextPutAll: '<h2>Continue your game</h2><ul>'.
-					  games do: [ :each |
-							  | identity |
-							  identity := {
-								              each second.
-								              each fourth.
-								              each fifth }.
-							  stream
-								  nextPutAll: '<li><b>';
-								  nextPutAll: each second asHTMLString;
-								  nextPutAll: '</b> ';
-								  nextPutAll: each third asHTMLString;
-								  nextPutAll: ' <span class="small">';
-								  nextPutAll: each first;
-								  nextPutAll: (each sixth = aGameMaster login
-										   ifTrue: [ '' ]
-										   ifFalse: [ ', ' , each sixth asHTMLString ]);
-								  nextPutAll: '</span><br><a href="';
-								  nextPutAll: (self
-										   address: 'gm'
-										   ofGame: each first
-										   token: token
-										   identity: identity);
-								  nextPutAll: '">Game master page</a> · <a href="';
-								  nextPutAll: (self
-										   address: 'projection'
-										   ofGame: each first
-										   token: token
-										   identity: identity);
-								  nextPutAll: '" target="_blank">Projection</a></li>' ].
-					  stream nextPutAll: '</ul>' ].
-			  stream
-				  nextPutAll:
-					  '<h2>New game</h2><form method="post" action="games"><input type="hidden" name="token" value="';
-				  nextPutAll: token;
-				  nextPutAll: '">
-<label>Organization <input name="organisation" required minlength="3" maxlength="60" autocomplete="organization"></label>
-<label>Description <input name="description" maxlength="200"></label>
-<label>Type of business <select name="businessType" required><option value="">Choose...</option><option>Education</option><option>Private company</option><option>General public</option><option>Officials</option><option>Others</option><option>Test</option></select></label>
-<label>Public or professional <select name="gameType" required><option value="">Choose...</option><option>Public</option><option>Professional</option></select></label>
-<button type="submit">Create the game</button></form>
-<p class="small"><a href="status?token=';
-				  nextPutAll: token urlEncoded;
-				  nextPutAll: '">Status of the server</a></p>' ]
-]
-
 { #category : 'requests' }
 PCCoordinator >> giveOpenGames: aRequest [
 	"Answer the same as logIn:, for a home page that has a token already, such as after a reload or at the end of a game"
@@ -344,44 +288,14 @@ PCCoordinator >> logIn: aRequest [
 ]
 
 { #category : 'pages' }
-PCCoordinator >> loginForm [
-
-	^ self loginForm: ''
-]
-
-{ #category : 'pages' }
 PCCoordinator >> loginForm: aMessage [
+	"The login form of the status page, with what went wrong before"
 
-	^ self loginForm: aMessage sentTo: 'login'
-]
-
-{ #category : 'pages' }
-PCCoordinator >> loginForm: aMessage sentTo: aPath [
-
-	^ String streamContents: [ :stream |
-			  stream
-				  nextPutAll: '<form method="post" action="';
-				  nextPutAll: aPath;
-				  nextPutAll: '">
+	^ '<form method="post" action="status">
 <label>Login <input name="login" required autocomplete="username" autocapitalize="none"></label>
 <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
-<button type="submit">Log in</button></form><p class="error">';
-				  nextPutAll: aMessage asHTMLString;
-				  nextPutAll: '</p>' ]
-]
-
-{ #category : 'old pages' }
-PCCoordinator >> mapOldPagesOn: aDispatcher [
-	"The plain forms, for a server that does not have the pages folder"
-
-	aDispatcher
-		map: '/'
-		to: [ :request :response | self page: self loginForm status: 200 ];
-		map: '/login'
-		to: [ :request :response |
-			mutex critical: [ self oldLogIn: request ] ];
-		map: '/games' to: [ :request :response |
-			mutex critical: [ self oldCreateGame: request ] ]
+<button type="submit">Log in</button></form><p class="error">'
+	  , aMessage asHTMLString , '</p>'
 ]
 
 { #category : 'running' }
@@ -410,57 +324,6 @@ PCCoordinator >> newCode [
 			        'ABCDEFGHJKMNPQRSTUVWXYZ23456789' atRandom ].
 		database hasGameCode: code ] whileTrue.
 	^ code
-]
-
-{ #category : 'old pages' }
-PCCoordinator >> oldCreateGame: aRequest [
-	"Create the game of the form, start it and send the game master to its page"
-
-	| fields gameMaster code |
-	aRequest method = #POST ifFalse: [
-		^ self page: self loginForm status: 200 ].
-	fields := aRequest entity.
-	gameMaster := [ tokens gameMasterFrom: (fields at: 'token') ]
-		              on: PCLoginRefused
-		              do: [
-		              ^ self
-			                page: (self loginForm: 'Please log in again.')
-			                status: 403 ].
-	code := self startGameOf: gameMaster with: fields.
-	code ifEmpty: [
-			^ self
-				  page: (self loginForm:
-						   'The game could not start. Please log in and try again.')
-				  status: 503 ].
-	^ (ZnResponse statusLine: ZnStatusLine seeOther)
-		  setLocation: (self
-				   address: 'gm'
-				   ofGame: code
-				   token: (fields at: 'token')
-				   identity: {
-						   (fields at: 'organisation').
-						   (fields at: 'businessType').
-						   (fields at: 'gameType') });
-		  yourself
-]
-
-{ #category : 'old pages' }
-PCCoordinator >> oldLogIn: aRequest [
-	"Check the login and password of the form, and answer the page of the game master's games"
-
-	| gameMaster |
-	aRequest method = #POST ifFalse: [
-		^ self page: self loginForm status: 200 ].
-	gameMaster := [
-		              database
-			              gameMasterLogin: (aRequest entity at: 'login')
-			              password: (aRequest entity at: 'password') ]
-		              on: PCLoginRefused
-		              do: [
-			              ^ self
-				                page: (self loginForm: 'Wrong login or password.')
-				                status: 403 ].
-	^ self page: (self gamesPageOf: gameMaster) status: 200
 ]
 
 { #category : 'requests' }
@@ -567,11 +430,9 @@ PCCoordinator >> showStatus: aRequest [
 		              on: PCLoginRefused
 		              do: [
 				              ^ self
-					                page: (self
-							                 loginForm: (isLogin
-									                  ifTrue: [ 'Wrong login or password.' ]
-									                  ifFalse: [ 'Please log in.' ])
-							                 sentTo: 'status')
+					                page: (self loginForm: (isLogin
+								                  ifTrue: [ 'Wrong login or password.' ]
+								                  ifFalse: [ 'Please log in.' ]))
 					                status: 403 ].
 	status := PCServerStatus of: self.
 	(aRequest method = #POST and: [ isLogin not ]) ifTrue: [
@@ -626,9 +487,7 @@ PCCoordinator >> startOn: aPortNumber [
 
 	| dispatcher |
 	dispatcher := ZnDispatcherDelegate new.
-	PCGameServer pagesFolder
-		ifNil: [ self mapOldPagesOn: dispatcher ]
-		ifNotNil: [ self mapPagesOn: dispatcher ].
+	self mapPagesOn: dispatcher.
 	dispatcher
 		map: '/status'
 		to: [ :request :response |

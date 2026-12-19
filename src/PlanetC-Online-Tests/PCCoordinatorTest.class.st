@@ -92,13 +92,9 @@ PCCoordinatorTest >> post: aPath fields: aDictionary [
 { #category : 'running' }
 PCCoordinatorTest >> setUp [
 
-	| pages |
 	super setUp.
 	previousFolder := PCGameServer pagesFolder.
-	pages := FileSystem memory root / 'dist'.
-	pages ensureCreateDirectory.
-	pages / 'index.html' writeStreamDo: [ :stream | stream << 'the page' ].
-	PCGameServer pagesFolder: pages.
+	PCGameServer pagesFolder: PCPagesTest newPagesFolder.
 	database := PCDatabase url: PCDatabaseRecorderTest databaseUrl.
 	PCDatabaseRecorderTest newGameIn: database.
 	database

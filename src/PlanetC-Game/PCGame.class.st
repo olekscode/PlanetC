@@ -88,17 +88,6 @@ PCGame >> broadcastHarvesters [
 ]
 
 { #category : 'broadcast' }
-PCGame >> broadcastMoves [
-	| message |
-	message := Dictionary new
-		at: 'type' put: 'gmMoves';
-		at: 'households' put: self moves;
-		yourself.
-	(server clients select: [ :c | c role = PCGameMasterRole ])
-		do: [ :c | c sendMessage: message ]
-]
-
-{ #category : 'broadcast' }
 PCGame >> broadcastProtection [
 	server broadcast: (Dictionary new
 		at: 'type' put: 'protection';
@@ -115,29 +104,23 @@ PCGame >> broadcastRegeneration [
 		at: 'type' put: 'regenerated';
 		at: 'round' put: model currentStep - 1;
 		at: 'maxRounds' put: model maxSteps;
-		yourself).
-	server broadcast: self resultsMessage
-
+		yourself)
 ]
 
 { #category : 'results' }
 PCGame >> broadcastResults [
-	| results |
-	results := self resultsMessage.
-	server clients do: [ :client |
-		[ (client role = PCGameMasterRole or: [ server isProjection: client ]) ifTrue: [ client sendMessage: results ].
-		client role = PCHouseHoldRole ifTrue: [
-			| gains |
-			gains := (server agentFor: client) gains.
-			client sendMessage: (Dictionary new
-				at: 'type' put: 'roundResult';
-				at: 'round' put: gains size;
-				at: 'gain' put: (gains ifEmpty: [ 0 ] ifNotEmpty: [ :g | g last ]);
-				at: 'total' put: (gains inject: 0 into: [ :sum :each | sum + each ]);
-				at: 'stock' put: (server agentFor: client) stock;
-				at: 'harvesters' put: (self harvesterResultsFor: (server agentFor: client));
-				yourself).
-			client sendMessage: results ] ]
+	server householdClients do: [ :client |
+		[ | household gains |
+		household := server agentFor: client.
+		gains := household gains.
+		client sendMessage: (Dictionary new
+			at: 'type' put: 'roundResult';
+			at: 'round' put: gains size;
+			at: 'gain' put: (gains ifEmpty: [ 0 ] ifNotEmpty: [ :g | g last ]);
+			at: 'total' put: (gains inject: 0 into: [ :sum :each | sum + each ]);
+			at: 'stock' put: household stock;
+			at: 'harvesters' put: (self harvesterResultsFor: household);
+			yourself) ]
 			on: Error
 			do: [ :e | Transcript crShow: 'Could not send results to ', client name printString, ': ', e messageText ] ]
 ]
@@ -201,7 +184,6 @@ PCGame >> changeMove: cellIds ofHousehold: index [
 			recorder gameMasterMoved: (cellsBefore
 					 reject: [ :each | each key cell == each value ]
 					 thenCollect: #key) ].
-	self broadcastMoves.
 	^ 'ok'
 ]
 
@@ -669,7 +651,6 @@ PCGame >> waitForHouseholdsTurn: aPhase [
 			at: 'round' put: round;
 			at: 'turn' put: 'households';
 			yourself).
-		self broadcastMoves.
 		self broadcastState ]
 			on: Error
 			do: [ :e |

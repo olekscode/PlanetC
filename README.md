@@ -31,6 +31,12 @@ cd ~/Cormas/Models
 git clone https://github.com/sou-design/PlanetC.git
 ```
 
+3. Clone the pages, from the private repository `planetc-frontend`, and tell Planet C where their built files are (here, in a clone in `~/dev`). Without them, a game does not start:
+
+```smalltalk
+PCGameServer pagesFolder: FileLocator home / 'dev' / 'planetc-frontend' / 'dist'
+```
+
 ## Old version (Cormas master)
 
 The version of `2026-12-04` works with Cormas master:

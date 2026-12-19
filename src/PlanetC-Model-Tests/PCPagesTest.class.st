@@ -12,6 +12,20 @@ Class {
 }
 
 { #category : 'helpers' }
+PCPagesTest class >> newPagesFolder [
+	"Answer a small folder of built pages in memory, for the tests that serve a game without the real ones"
+
+	| folder |
+	folder := FileSystem memory root / 'dist'.
+	(folder / 'assets') ensureCreateDirectory.
+	folder / 'index.html' writeStreamDo: [ :stream |
+		stream << 'the page' ].
+	folder / 'assets' / 'app.js' writeStreamDo: [ :stream |
+		stream << 'the script' ].
+	^ folder
+]
+
+{ #category : 'helpers' }
 PCPagesTest >> get: aPath [
 
 	^ ZnClient new
@@ -23,16 +37,9 @@ PCPagesTest >> get: aPath [
 { #category : 'running' }
 PCPagesTest >> setUp [
 
-	| folder |
 	super setUp.
 	previousFolder := PCGameServer pagesFolder.
-	folder := FileSystem memory root / 'dist'.
-	(folder / 'assets') ensureCreateDirectory.
-	folder / 'index.html' writeStreamDo: [ :stream |
-		stream << 'the page' ].
-	folder / 'assets' / 'app.js' writeStreamDo: [ :stream |
-		stream << 'the script' ].
-	PCGameServer pagesFolder: folder.
+	PCGameServer pagesFolder: self class newPagesFolder.
 	server serveOn: 18200
 ]
 
