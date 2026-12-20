@@ -34,6 +34,7 @@ saver stop
 
 - `pending`: the SQL strings not saved yet, oldest first. The file holds them as a STON array, and is deleted when none are left.
 - `mutex`: guards `pending` and the file, which the game and my process both change.
+- `saving`: lets one process at a time send the pending SQL, my own or the one that closes the game, so that each statement is sent once and in order. `save:` never waits for it.
 - `wakeUp`: a semaphore signalled by `save:`.
 - `process`: my process, at background priority.
 
@@ -50,7 +51,8 @@ Class {
 		'pending',
 		'mutex',
 		'wakeUp',
-		'process'
+		'process',
+		'saving'
 	],
 	#category : 'PlanetC-Online',
 	#package : 'PlanetC-Online'
@@ -73,6 +75,7 @@ PCDatabaseSaver >> database: aDatabase file: aFileReference [
 		           (STON fromString: file contents) asOrderedCollection ]
 		           ifFalse: [ OrderedCollection new ].
 	mutex := Mutex new.
+	saving := Mutex new.
 	wakeUp := Semaphore new
 ]
 
@@ -98,18 +101,20 @@ PCDatabaseSaver >> saveAllPending [
 
 { #category : 'saving' }
 PCDatabaseSaver >> savePending [
-	"Save the pending SQL in order. At the first failure, the rest stays pending until the next try"
+	"Save the pending SQL in order. At the first failure, the rest stays pending until the next try. One process saves at a time: my own, or the one that closes the game"
 
-	[
-		[ mutex critical: [ pending isEmpty ] ] whileFalse: [
-				database execute: (mutex critical: [ pending first ]).
-				mutex critical: [
-						pending removeFirst.
-						self writeFile ] ] ]
-		on: Error
-		do: [ :e |
-				Transcript crShow: 'PlanetC data not saved yet: ' , e messageText.
-				database close ]
+	saving critical: [
+			[
+				[ mutex critical: [ pending isEmpty ] ] whileFalse: [
+						database execute: (mutex critical: [ pending first ]).
+						mutex critical: [
+								pending removeFirst.
+								self writeFile ] ] ]
+				on: Error
+				do: [ :e |
+						Transcript crShow:
+							'PlanetC data not saved yet: ' , e messageText.
+						database close ] ]
 ]
 
 { #category : 'running' }

@@ -235,3 +235,29 @@ PCDatabaseRecorderTest >> testSavingErrorsAreShownWithoutAWindow [
 			raise: MessageNotUnderstood ] ensure: [
 		self class environment at: #Transcript put: old ]
 ]
+
+{ #category : 'tests' }
+PCDatabaseRecorderTest >> testTwoProcessesSaveEachStatementOnceInOrder [
+	"The process of the saver and the one that closes the game both save what is pending"
+
+	| class saved slowSaver done |
+	class := Object newAnonymousSubclass.
+	class addInstVarNamed: 'saved'.
+	class compile: 'saved: aCollection saved := aCollection'.
+	class compile:
+		'execute: sql (Delay forMilliseconds: 100) wait. saved add: sql'.
+	class compile: 'close'.
+	saved := OrderedCollection new.
+	slowSaver := PCDatabaseSaver
+		             database: (class new
+				              saved: saved;
+				              yourself)
+		             file: FileSystem memory root / 'pending.ston'.
+	#( 'round 5' 'game closed' ) do: [ :sql | slowSaver save: sql ].
+	done := Semaphore new.
+	2 timesRepeat: [
+			[ [ slowSaver savePending ] ensure: [ done signal ] ] forkAt:
+				Processor activePriority ].
+	2 timesRepeat: [ done waitTimeoutSeconds: 5 ].
+	self assert: saved asArray equals: #( 'round 5' 'game closed' )
+]
