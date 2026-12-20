@@ -275,9 +275,9 @@ PCCoordinatorTest >> testOnlyALoggedInGameMasterCanRunTheBrowserCheck [
 ]
 
 { #category : 'tests' }
-PCCoordinatorTest >> testOnlyGamesMarkedAsTestsAreSavedAsTests [
+PCCoordinatorTest >> testOnlyGamesMarkedAsTestsAreSavedAndOfferedAsTests [
 
-	| token real test |
+	| token real test games |
 	token := self tokenOf: 'pierre.bommel' password: 'p1'.
 	real := self createGameWith: token isTest: false.
 	test := self createGameWith: token isTest: true.
@@ -288,6 +288,15 @@ PCCoordinatorTest >> testOnlyGamesMarkedAsTestsAreSavedAsTests [
 					 (database
 						  query: 'SELECT is_test FROM games WHERE code = $1'
 						  with: { each }) firstFieldOfFirstRecord ])
+		equals: #( false true ).
+	games := (STONJSON fromString:
+		          (self logIn: 'pierre.bommel' password: 'p1') contents)
+		         at: 'games'.
+	self
+		assert: ({
+				 real.
+				 test } collect: [ :each |
+				 (games detect: [ :game | (game at: 'code') = each ]) at: 'isTest' ])
 		equals: #( false true )
 ]
 

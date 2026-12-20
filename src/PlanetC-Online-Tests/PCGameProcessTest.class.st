@@ -82,13 +82,21 @@ PCGameProcessTest >> move: cellIds from: aName [
 PCGameProcessTest >> newProcessOnPort: aPort [
 	"Answer the process of a game started by the coordinator, or started again"
 
+	^ self newProcessOnPort: aPort isTest: false
+]
+
+{ #category : 'running' }
+PCGameProcessTest >> newProcessOnPort: aPort isTest: aBoolean [
+	"Answer the process of a game started by the coordinator, or started again, marked as a test game or not"
+
 	settingsFile := folder / 'K7M2.ston'.
 	settingsFile writeStreamDo: [ :stream |
 			STON
 				put: {
 						('gameId' -> gameId).
 						('port' -> aPort).
-						('creator' -> 'pierre.bommel') } asDictionary
+						('creator' -> 'pierre.bommel').
+						('isTest' -> aBoolean) } asDictionary
 				onStream: stream ].
 	^ PCGameProcess fromFile: settingsFile environment: {
 			  ('PLANETC_DATABASE_URL' -> PCDatabaseRecorderTest databaseUrl).
@@ -307,6 +315,43 @@ PCGameProcessTest >> testOnlyTheGameMasterClosesTheGame [
 				 'SELECT status FROM games WHERE id = ' , gameId printString)
 				firstFieldOfFirstRecord
 		equals: 'closed'
+]
+
+{ #category : 'tests' }
+PCGameProcessTest >> testTestGameIsDeletedWhenClosedUnlessTheGameMasterKeepsIt [
+	"keep, and what is left of the game in the database: nothing, or a normal game"
+
+	{
+		(false -> #(  )).
+		(true -> #( #( false 'closed' ) )) } do: [ :each |
+			| page gameMaster deadline |
+			process stop.
+			(folder / 'K7M2.fuel') ensureDelete.
+			gameId := PCDatabaseRecorderTest newGameIn: database.
+			database execute:
+				'UPDATE games SET is_test = true WHERE id = ' , gameId printString.
+			process := self newProcessOnPort: 8741 isTest: true.
+			closed := false.
+			process whenClosedDo: [ closed := true ].
+			process start.
+			page := self connectGameMasterFrom: 'laptop'.
+			self assert: ((page messageOfType: 'gmAccepted') at: 'isTest').
+			gameMaster := process game server clients detect: [ :client |
+				              client name = '[GM]' ].
+			process game server
+				receive: {
+						('type' -> 'gmClose').
+						('keep' -> each key) } asDictionary
+				from: gameMaster.
+			deadline := DateAndTime now + 5 seconds.
+			[ closed or: [ DateAndTime now > deadline ] ] whileFalse: [
+				(Delay forMilliseconds: 20) wait ].
+			self assert: closed.
+			self
+				assert: (database query:
+						 'SELECT is_test, status FROM games WHERE id = '
+						 , gameId printString) records asArray
+				equals: each value ]
 ]
 
 { #category : 'running' }

@@ -6,7 +6,7 @@ I am the game server of one game of Planet C online. I serve the same pages as `
 - I listen on the local address only, on the port the coordinator chose, and fail if it is busy rather than take another one.
 - I refuse a page that connects as the game master or the projection unless its first message holds the login token of the creator of the game or of an administrator, under `loginToken`. I read the token myself and never ask the database. The pages themselves are open to anyone: without the token they can do nothing. With the token, the newest computer takes over from an older one.
 - I know how long the game has been idle: since a page joined it or sent something other than a ping or the request for the list of players that the game master page sends every 2 seconds.
-- I let the game master page close the game (`gmClose`): I run what `PCGameProcess` gave me for it, in its own process.
+- I let the game master page close the game (`gmClose`): I run what `PCGameProcess` gave me for it, in its own process. With `keep` true, a test game is first made a normal game, so that its data stays. I tell the game master page whether the game is a test, in `gmAccepted`.
 - I tell `PCGameProcess` when the game changed: after each message other than a ping, and after each step of the game, so that it writes the game to its file.
 
 ## Collaborators:
@@ -63,6 +63,15 @@ PCOnlineGameServer class >> tokens: aLoginToken creator: aLogin [
 	^ self new setTokens: aLoginToken creator: aLogin
 ]
 
+{ #category : 'closing' }
+PCOnlineGameServer >> acceptedMessage [
+	"The game master page also learns whether the game is a test, whose data is deleted when it closes"
+
+	^ super acceptedMessage
+		  at: 'isTest' put: game recorder isTest;
+		  yourself
+]
+
 { #category : 'testing' }
 PCOnlineGameServer >> allowsGameMaster: aClient [
 	"Whether the login token that a page sent in its first message is the one of the creator of the game or of an administrator"
@@ -99,6 +108,17 @@ PCOnlineGameServer >> closeGame [
 		forkAt: Processor userBackgroundPriority
 		named: 'Planet C game closed by its game master'.
 	^ 'closing'
+]
+
+{ #category : 'closing' }
+PCOnlineGameServer >> handleGameMasterRequest: aDictionary from: aClient [
+	"gmClose may ask to keep a test game as a normal game, before it closes"
+
+	((aDictionary at: 'type') = 'gmClose' and: [
+			 aClient role = PCGameMasterRole and: [
+				 (aDictionary at: 'keep' ifAbsent: [ false ]) = true ] ]) ifTrue: [
+		game recorder keepGame ].
+	^ super handleGameMasterRequest: aDictionary from: aClient
 ]
 
 { #category : 'activity' }

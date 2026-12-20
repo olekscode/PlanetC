@@ -1,16 +1,16 @@
 "
-I play both sessions of a real game of Planet C online, as a game master, two families and a park manager would, then close the game and delete it. I tell whether the whole chain works: the coordinator, a game started like any other, its WebSocket, the rules of a round and the saving to the database.
+I play both sessions of a real game of Planet C online, as a game master, two families and a park manager would, then close the game, which deletes it. I tell whether the whole chain works: the coordinator, a game started like any other, its WebSocket, the rules of a round and the saving to the database.
 
 ## Responsibility:
 
 - I create a test game through the coordinator (type of business ""Test""), connect a pretend game master page and three pretend players to its WebSocket, give the roles, start, and play 2 sessions of 5 rounds: the families move their harvesters to other cells in each round, the park manager protects three cells from round 2 on.
-- I wait until the 10 rounds are in the database, then close the game with the game master's `gmClose` and delete all its rows.
+- I wait until the 10 rounds are in the database, then close the game with the game master's `gmClose`. Being a test game, it deletes all its rows as it closes, and I check that its rounds are gone.
 - I answer the result as a `PCCheck`: what failed and at which step, or how long it all took.
 
 ## Collaborators:
 
 - `PCCoordinator` starts the game, gives its port, the login token of the game master and the database.
-- `PCDatabase` tells how many rounds are saved, and deletes the game.
+- `PCDatabase` tells how many rounds are saved.
 - `ZnWebSocket` is the connection of each pretend page, speaking JSON as the pages of the game do.
 - `PCServerStatus` runs me for the status page; `PCFullTestCommandLineHandler` runs me after a deployment.
 
@@ -34,7 +34,7 @@ I play both sessions of a real game of Planet C online, as a game master, two fa
 
 - Each pretend player reads its messages in its own process, and answers the turn of its role, so that each turn ends as soon as everyone played, not after its seconds.
 - Each wait stops after 20 seconds, and each read after 10, so a silent game fails the test instead of blocking it.
-- A game that does not close is left with its rows, and closes itself after 24 hours. A failure elsewhere still closes and deletes the game.
+- A game that does not close is left with its rows, and closes itself after 24 hours. A failure elsewhere still closes the game, which deletes it.
 "
 Class {
 	#name : 'PCFullTest',
@@ -73,8 +73,8 @@ PCFullTest >> ask: someAssociations expecting: aResult [
 ]
 
 { #category : 'running' }
-PCFullTest >> closeAndDelete [
-	"Close the test game as its game master would, then delete it. A game that does not close is left, with its rows: it closes itself after 24 hours"
+PCFullTest >> closeGame [
+	"Close the test game as its game master would: being a test, it deletes itself. A game that does not close is left, with its rows: it closes itself after 24 hours"
 
 	code ifNil: [ ^ self ].
 	step := 'Closing the test game ' , code.
@@ -85,8 +85,9 @@ PCFullTest >> closeAndDelete [
 		waitUntil: [ (coordinator runningGames includesKey: code) not ]
 		failing: 'it is still running'.
 	gameMasterPage close.
-	step := 'Deleting the test game ' , code.
-	coordinator database deleteGame: code
+	step := 'Checking that the test game ' , code , ' was deleted'.
+	(coordinator database roundsSavedOf: code) = 0 ifFalse: [
+		self error: 'its rounds are still in the database' ]
 ]
 
 { #category : 'pages' }
@@ -291,7 +292,7 @@ PCFullTest >> readOn: aPage until: aBlock [
 
 { #category : 'running' }
 PCFullTest >> run [
-	"Play both sessions of a real game, as a game master, two families and a park manager would, then close the game and delete it. Answer the result as a check of the status page"
+	"Play both sessions of a real game, as a game master, two families and a park manager would, then close the game, which deletes it. Answer the result as a check of the status page"
 
 	| started problems |
 	started := DateAndTime now.
@@ -299,7 +300,7 @@ PCFullTest >> run [
 	[ self play ]
 		on: Error
 		do: [ :error | problems add: step , ': ' , error messageText ].
-	[ self closeAndDelete ]
+	[ self closeGame ]
 		on: Error
 		do: [ :error | problems add: step , ': ' , error messageText ].
 	^ PCCheck

@@ -53,6 +53,21 @@ Class {
 	#package : 'PlanetC-Online'
 }
 
+{ #category : 'sql' }
+PCDatabase class >> deletionOfGame: anId [
+	"The SQL that deletes a game and everything saved of it, in one transaction"
+
+	^ 'BEGIN;
+DELETE FROM family_stocks WHERE round_id IN (SELECT id FROM rounds WHERE game_id = {1});
+DELETE FROM harvesters WHERE round_id IN (SELECT id FROM rounds WHERE game_id = {1});
+DELETE FROM cell_states WHERE round_id IN (SELECT id FROM rounds WHERE game_id = {1});
+DELETE FROM timers WHERE round_id IN (SELECT id FROM rounds WHERE game_id = {1});
+DELETE FROM rounds WHERE game_id = {1};
+DELETE FROM players WHERE game_id = {1};
+DELETE FROM games WHERE id = {1};
+COMMIT' format: { anId printString }
+]
+
 { #category : 'instance creation' }
 PCDatabase class >> url: aString [
 
@@ -198,25 +213,6 @@ CREATE TABLE IF NOT EXISTS family_stocks (
 	PRIMARY KEY (round_id, player_id));'
 ]
 
-{ #category : 'games' }
-PCDatabase >> deleteGame: aCode [
-	"Delete a game and everything saved of it, in one transaction. Only for the game of a full test: the games of real players are kept"
-
-	| id |
-	id := (self
-		       query: 'SELECT id FROM games WHERE code = $1'
-		       with: { aCode }) firstFieldOfFirstRecord.
-	self query: ('BEGIN;
-DELETE FROM family_stocks WHERE round_id IN (SELECT id FROM rounds WHERE game_id = {1});
-DELETE FROM harvesters WHERE round_id IN (SELECT id FROM rounds WHERE game_id = {1});
-DELETE FROM cell_states WHERE round_id IN (SELECT id FROM rounds WHERE game_id = {1});
-DELETE FROM timers WHERE round_id IN (SELECT id FROM rounds WHERE game_id = {1});
-DELETE FROM rounds WHERE game_id = {1};
-DELETE FROM players WHERE game_id = {1};
-DELETE FROM games WHERE id = {1};
-COMMIT' format: { id printString })
-]
-
 { #category : 'executing' }
 PCDatabase >> execute: sql [
 
@@ -264,11 +260,11 @@ PCDatabase >> hasGameCode: aCode [
 
 { #category : 'games' }
 PCDatabase >> openGamesFor: aGameMaster [
-	"Answer the open games that a game master may continue, newest first: theirs, or all of them for an administrator. Each is an array: code, organisation, description, business type, game type, login of its creator"
+	"Answer the open games that a game master may continue, newest first: theirs, or all of them for an administrator. Each is an array: code, organisation, description, business type, game type, login of its creator, whether it is a test"
 
 	^ (self
 		   query:
-			   'SELECT g.code, g.organisation, g.description, g.business_type, g.game_type, m.login
+			   'SELECT g.code, g.organisation, g.description, g.business_type, g.game_type, m.login, g.is_test
 		FROM games g JOIN game_masters m ON m.id = g.game_master_id
 		WHERE g.status = ''open'' AND ($2 OR m.login = $1)
 		ORDER BY g.created_at DESC'

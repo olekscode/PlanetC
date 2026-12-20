@@ -69,13 +69,21 @@ PCGameServer class >> pagesFolder: aFileReference [
 
 { #category : 'projection' }
 PCGameServer >> acceptProjection: aClient [
+
 	(self isProjection: aClient) ifFalse: [ ^ self ].
 	self sendShownTo: aClient.
-	aClient sendMessage: (Dictionary new
-		at: 'type' put: 'gmAccepted';
-		at: 'addresses' put: self localNetworkAddresses;
-		at: 'port' put: self portNumber;
-		yourself)
+	aClient sendMessage: self acceptedMessage
+]
+
+{ #category : 'projection' }
+PCGameServer >> acceptedMessage [
+	"The answer to a game master page or a projection that is let in: where the phones can join"
+
+	^ Dictionary new
+		  at: 'type' put: 'gmAccepted';
+		  at: 'addresses' put: self localNetworkAddresses;
+		  at: 'port' put: self portNumber;
+		  yourself
 ]
 
 { #category : 'as yet unclassified' }
@@ -198,84 +206,96 @@ PCGameServer >> handleData: aDictionary forClient: aClient [
 
 { #category : 'as yet unclassified' }
 PCGameServer >> handleGameMasterRequest: aDictionary from: aClient [
+
 	| type players reply answer canStart seconds |
 	type := aDictionary at: 'type'.
 
 	type = 'gmLogin' ifTrue: [
-		aClient name = '[GM]' ifFalse: [ ^ self acceptProjection: aClient ].
-		aClient role: PCGameMasterRole.
-		game catchUp: aClient.
-		^ aClient sendMessage: (Dictionary new
-			at: 'type' put: 'gmAccepted';
-			at: 'addresses' put: self localNetworkAddresses;
-			at: 'port' put: self portNumber;
-			yourself) ].
+			aClient name = '[GM]' ifFalse: [ ^ self acceptProjection: aClient ].
+			aClient role: PCGameMasterRole.
+			game catchUp: aClient.
+			^ aClient sendMessage: self acceptedMessage ].
 
-		(self isProjection: aClient)
-		ifFalse: [ (aClient role = PCGameMasterRole and: [ aClient name = '[GM]' ]) ifFalse: [ ^ self ] ].
+	(self isProjection: aClient) ifFalse: [
+			(aClient role = PCGameMasterRole and: [ aClient name = '[GM]' ])
+				ifFalse: [ ^ self ] ].
 	players := self players.
 	canStart := self canStart.
-	reply := Dictionary new at: 'type' put: type; yourself.
-	answer := [ :result | aClient sendMessage: (reply at: 'result' put: result; yourself) ].
+	reply := Dictionary new
+		         at: 'type' put: type;
+		         yourself.
+	answer := [ :result |
+		          aClient sendMessage: (reply
+				           at: 'result' put: result;
+				           yourself) ].
 
 	type = 'gmPlayers' ifTrue: [
-		reply
-			at: 'phase' put: game phase;
-			at: 'session' put: game session;
-			at: 'canStart' put: canStart;
-			at: 'roles' put: (self assignableRoles collect: [ :r |
-				Dictionary new
-					at: 'name' put: r roleName;
-					at: 'assigned' put: (self playersOf: r) size;
-					at: 'capacity' put: (self capacityOf: r);
-					yourself ]);
-			at: 'players' put: ((players sorted: [ :a :b | a name asLowercase <= b name asLowercase ])
-				collect: [ :c |
-					Dictionary new
-						at: 'name' put: c name;
-						at: 'connected' put: c isConnected;
-						at: 'role' put: (c hasRole ifTrue: [ c role roleName ] ifFalse: [ '' ]);
-						yourself ]).
-		game phase = 'lobby' ifFalse: [
 			reply
-				at: 'round' put: game cormasModel currentStep;
-				at: 'maxRounds' put: game cormasModel maxSteps;
-				at: 'secondsLeft' put: game secondsLeft ].
-		^ aClient sendMessage: reply ].
+				at: 'phase' put: game phase;
+				at: 'session' put: game session;
+				at: 'canStart' put: canStart;
+				at: 'roles' put: (self assignableRoles collect: [ :r |
+								 Dictionary new
+									 at: 'name' put: r roleName;
+									 at: 'assigned' put: (self playersOf: r) size;
+									 at: 'capacity' put: (self capacityOf: r);
+									 yourself ]);
+				at: 'players'
+				put:
+					((players sorted: [ :a :b |
+						  a name asLowercase <= b name asLowercase ]) collect: [ :c |
+							 Dictionary new
+								 at: 'name' put: c name;
+								 at: 'connected' put: c isConnected;
+								 at: 'role' put: (c hasRole
+										  ifTrue: [ c role roleName ]
+										  ifFalse: [ '' ]);
+								 yourself ]).
+			game phase = 'lobby' ifFalse: [
+					reply
+						at: 'round' put: game cormasModel currentStep;
+						at: 'maxRounds' put: game cormasModel maxSteps;
+						at: 'secondsLeft' put: game secondsLeft ].
+			^ aClient sendMessage: reply ].
 
 	type = 'gmStart' ifTrue: [
-		game phase = 'lobby' ifFalse: [ ^ answer value: 'alreadyStarted' ].
-		canStart ifFalse: [ ^ answer value: 'missingRoles' ].
-		game startGame.
-		^ answer value: 'started' ].
+			game phase = 'lobby' ifFalse: [ ^ answer value: 'alreadyStarted' ].
+			canStart ifFalse: [ ^ answer value: 'missingRoles' ].
+			game startGame.
+			^ answer value: 'started' ].
 
 	type = 'gmProceed' ifTrue: [
-		seconds := (((aDictionary at: 'seconds' ifAbsent: [ 60 ]) asInteger) max: 5) min: 3600.
-		^ answer value: ([ game proceed: seconds ]
-			on: Error
-			do: [ :e |
-				self log: 'Step failed: ' , e description.
-				'Error: ' , e description ]) ].
+			seconds := ((aDictionary at: 'seconds' ifAbsent: [ 60 ]) asInteger
+				            max: 5) min: 3600.
+			^ answer value: ([ game proceed: seconds ]
+					   on: Error
+					   do: [ :e |
+							   self log: 'Step failed: ' , e description.
+							   'Error: ' , e description ]) ].
 
 	type = 'gmAssignRole' ifTrue: [
-		^ answer value: (self
-			assignRole: (aDictionary at: 'role' ifAbsent: [ '' ])
-			toPlayerNamed: (aDictionary at: 'player' ifAbsent: [ '' ])) ].
+			^ answer value: (self
+					   assignRole: (aDictionary at: 'role' ifAbsent: [ '' ])
+					   toPlayerNamed: (aDictionary at: 'player' ifAbsent: [ '' ])) ].
 	type = 'gmNextSession' ifTrue: [
-		^ answer value: ([ game startSecondSession ] on: Error do: [ :e | e messageText ]) ].
+			^ answer value: ([ game startSecondSession ]
+					   on: Error
+					   do: [ :e | e messageText ]) ].
 	type = 'gmFinish' ifTrue: [ ^ answer value: game finish ].
-	(type = 'gmClose' and: [ aClient role = PCGameMasterRole ]) ifTrue: [ ^ answer value: self closeGame ].
+	(type = 'gmClose' and: [ aClient role = PCGameMasterRole ]) ifTrue: [
+		^ answer value: self closeGame ].
 
 	type = 'gmShow' ifTrue: [
-		shown := aDictionary at: 'shown'.
-		^ self clients
-			select: [ :each | (self isProjection: each) and: [ each isConnected ] ]
-			thenDo: [ :each | self sendShownTo: each ] ].
+			shown := aDictionary at: 'shown'.
+			^ self clients
+				  select: [ :each |
+				  (self isProjection: each) and: [ each isConnected ] ]
+				  thenDo: [ :each | self sendShownTo: each ] ].
 
 	type = 'gmMove' ifTrue: [
-		^ answer value: (game
-			changeMove: (aDictionary at: 'harvesterCells')
-			ofHousehold: (aDictionary at: 'household')) ]
+			^ answer value: (game
+					   changeMove: (aDictionary at: 'harvesterCells')
+					   ofHousehold: (aDictionary at: 'household')) ]
 ]
 
 { #category : 'as yet unclassified' }

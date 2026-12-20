@@ -6,6 +6,7 @@ I record a game of Planet C online in its `PCDatabase`: its players, and each ro
 - I save each round as one SQL string, so that it is stored completely or not at all, and saving it twice stores it once.
 - I remember when each turn of the round started, its timer, and which harvesters the game master moved, until the round is saved.
 - I name players by the name they joined with, and give each family its number in the game.
+- I delete a test game with everything saved of it when it closes, unless its game master chose to keep it as a normal game.
 
 ## Collaborators:
 
@@ -18,6 +19,7 @@ I record a game of Planet C online in its `PCDatabase`: its players, and each ro
 - `saver:` and `gameId:` give me the saver and the id of the row of the game in `games`, which the coordinator creates.
 - `saveGame:` saves the players when the game starts.
 - `saveRound:of:` saves a round that has just been calculated. It saves the players again, skipping those already stored, so that each round can be saved on its own.
+- `isTest:` tells me that the game is a test; `keepGame` makes it a normal game; `closeGame` marks the game closed, or deletes it if it is still a test.
 
 ```
 | saver |
@@ -35,6 +37,7 @@ game newGame
 ## Internal Representation
 
 - `session`: 1 or 2.
+- `isTest`: whether the game is deleted when it closes. A game written to its file before there was this variable has nil, read as false.
 - `timers`: the timers of the round, in the order they were set, as arrays of `'park manager'` or `'families'`, the seconds and the start time. The round starts with its first turn.
 - `movedHarvesters`: the harvesters the game master moved in this round.
 "
@@ -46,7 +49,8 @@ Class {
 		'session',
 		'timers',
 		'movedHarvesters',
-		'saver'
+		'saver',
+		'isTest'
 	],
 	#category : 'PlanetC-Online',
 	#package : 'PlanetC-Online'
@@ -65,8 +69,10 @@ PCDatabaseRecorder >> cellRowsOf: aModel [
 
 { #category : 'recording' }
 PCDatabaseRecorder >> closeGame [
-	"Mark the game closed, when it was forgotten"
+	"End the game in the database: delete a test game with everything saved of it, or mark the game closed"
 
+	self isTest ifTrue: [
+		^ saver save: (PCDatabase deletionOfGame: gameId) ].
 	saver save:
 		'UPDATE games SET status = ''closed'', updated_at = now() WHERE id = '
 		, gameId printString
@@ -117,6 +123,7 @@ PCDatabaseRecorder >> initialize [
 
 	super initialize.
 	session := 1.
+	isTest := false.
 	self startNewRound
 ]
 
@@ -125,6 +132,29 @@ PCDatabaseRecorder >> insertInto: tableAndColumns select: expressions from: rows
 	"Answer an insert of rows that belong to the round just inserted, which is empty when the round was saved before"
 
 	^ 'INSERT INTO ' , tableAndColumns , ' SELECT new_round.id, ' , expressions , ' FROM new_round, (VALUES ' , (self values: rows) , ') AS ' , valueColumns
+]
+
+{ #category : 'accessing' }
+PCDatabaseRecorder >> isTest [
+	"A game written to its file before games could be deleted has none, and is kept"
+
+	^ isTest ifNil: [ false ]
+]
+
+{ #category : 'accessing' }
+PCDatabaseRecorder >> isTest: aBoolean [
+
+	isTest := aBoolean
+]
+
+{ #category : 'recording' }
+PCDatabaseRecorder >> keepGame [
+	"Keep a test game when it closes, as a normal game: its game master chose to"
+
+	isTest := false.
+	saver save:
+		'UPDATE games SET is_test = false, updated_at = now() WHERE id = '
+		, gameId printString
 ]
 
 { #category : 'recording' }

@@ -5,7 +5,7 @@ I am one game of Planet C online, run in its own Pharo process on the server. Th
 
 - I set up a game from my settings file and the environment: its `PCOnlineGameServer`, and its `PCDatabaseRecorder` saving through a `PCDatabaseSaver`. When the file of the game exists, I continue the game it holds, which an earlier process of the game wrote before it crashed or was stopped, and I start again a turn that was open, with its full time.
 - I start the game server and the saving, and I stop them. I write the whole game to its file (`K7M2.fuel`, a Fuel snapshot) each time it changes.
-- I close a forgotten game, after 24 hours without activity, or a game whose game master asks for it: I mark it closed in the database, wait until everything is saved, delete my settings file and the file of the game so that the coordinator forgets the game, tell its pages that it is over, stop serving it, and tell whoever started me.
+- I close a forgotten game, after 24 hours without activity, or a game whose game master asks for it: I mark it closed in the database, or delete it with all its data if it is a test game (its settings file says `isTest`), wait until everything is saved, delete my settings file and the file of the game so that the coordinator forgets the game, tell its pages that it is over, stop serving it, and tell whoever started me.
 
 ## Collaborators:
 
@@ -155,6 +155,7 @@ PCGameProcess >> readGame [
 
 { #category : 'initialization' }
 PCGameProcess >> setFile: aFile environment: anEnvironment [
+	"A settings file written before games could be tests has no isTest"
 
 	| settings tokens |
 	file := aFile.
@@ -173,9 +174,12 @@ PCGameProcess >> setFile: aFile environment: anEnvironment [
 	game := gameFile exists
 		        ifTrue: [ self readGame ]
 		        ifFalse: [
-		        self
-			        newGame: (settings at: 'gameId')
-			        by: (settings at: 'creator') ].
+				        (self
+					         newGame: (settings at: 'gameId')
+					         by: (settings at: 'creator')) in: [ :newGame |
+						        newGame recorder isTest:
+							        (settings at: 'isTest' ifAbsent: [ false ]).
+						        newGame ] ].
 	recorder := game recorder.
 	recorder saver: saver.
 	game server

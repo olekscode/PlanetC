@@ -309,6 +309,7 @@ PCCoordinator >> openGamesOf: aGameMaster [
 						    ('organisation' -> each second).
 						    ('description' -> each third).
 						    ('creator' -> each sixth).
+						    ('isTest' -> (each at: 7)).
 						    ('gameMasterPage' -> (self
 							      address: 'gm'
 							      ofGame: each first
@@ -403,7 +404,7 @@ PCCoordinator >> speed: aRequest [
 
 { #category : 'games' }
 PCCoordinator >> startGameOf: aGameMaster with: fields [
-	"Store a new game, write its settings, start its process and wait until it answers. Answer its code, or an empty string if it did not answer"
+	"Store a new game, write its settings, start its process and wait until it answers. Answer its code, or an empty string if it did not answer. isTest comes from the form as true or 'true'"
 
 	| code port id |
 	code := self newCode.
@@ -418,7 +419,9 @@ PCCoordinator >> startGameOf: aGameMaster with: fields [
 				put: {
 						('gameId' -> id).
 						('port' -> port).
-						('creator' -> aGameMaster login) } asDictionary
+						('creator' -> aGameMaster login).
+						('isTest' -> ((fields at: 'isTest') asString = 'true')) }
+						asDictionary
 				onStream: stream ].
 	self writeMap.
 	launcher start: code.
