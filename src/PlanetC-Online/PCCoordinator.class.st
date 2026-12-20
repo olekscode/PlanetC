@@ -4,6 +4,7 @@ I am the home page of Planet C online, where game masters log in, create a game 
 ## Responsibility:
 
 - I serve the home page from the pages folder (`PCGameServer class>>pagesFolder:`) at `/home`, and answer its requests with JSON: `/login` and `/open-games` give a token and the open games of the game master (all of them for an administrator), `/games` creates a game and gives the address of its page.
+- I serve the dashboard of all the games from the same folder at `/dashboard`. Its data come from another program, the data API (`planetc-data`).
 - I show the status of the server to any logged-in game master, at `/status`, and run a full test when its form is sent. This page has its own login form, so that it works when the pages folder is broken. For its browser check, a logged-in game master downloads 100 KB many times from `/speed`, and gets the messages of a WebSocket sent back at `/echo`.
 - I create a game: I store it in the database with a new code, choose a free port, write its settings file, start it through my launcher and wait until it answers. The address of its page has the token after the `#`.
 - I write `games.map`, the code and port of each running game, which Apache reads as a `RewriteMap` to pass `/g/<code>/` on to the game.
@@ -257,6 +258,10 @@ PCCoordinator >> mapPagesOn: aDispatcher [
 	"The home page has its own path, because the page at / is the one of the players in a local game"
 
 	PCGameServer mapPagesAt: #( '/home' ) on: aDispatcher.
+	PCGameServer
+		mapPage: 'dashboard.html'
+		at: '/dashboard'
+		on: aDispatcher.
 	aDispatcher
 		map: '/' to: [ :request :response | ZnResponse redirect: 'home' ];
 		map: '/login'

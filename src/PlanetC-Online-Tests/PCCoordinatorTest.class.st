@@ -316,7 +316,10 @@ PCCoordinatorTest >> testOpenGamesOfTheirCreatorOrAnAdministratorAreOffered [
 { #category : 'tests' }
 PCCoordinatorTest >> testServesTheHomePage [
 
-	self assert: (self get: '/') contents equals: 'the page'
+	self assert: (self get: '/') contents equals: 'the page'.
+	self
+		assert: (self get: '/dashboard') contents
+		equals: 'the dashboard'
 ]
 
 { #category : 'tests' }

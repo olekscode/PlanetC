@@ -25,6 +25,17 @@ PCGameServer class >> map: aPath to: aFile cacheControl: aString on: aDispatcher
 ]
 
 { #category : 'pages' }
+PCGameServer class >> mapPage: aFileName at: aPath on: aDispatcher [
+	"Serve a page of the pages folder at aPath. Browsers never keep it, so that a new release is used at once"
+
+	self
+		map: aPath
+		to: self pagesFolder asFileReference / aFileName
+		cacheControl: 'no-store'
+		on: aDispatcher
+]
+
+{ #category : 'pages' }
 PCGameServer class >> mapPagesAt: somePaths on: aDispatcher [
 	"Serve every file of the pages folder at its own path, and the page at each of somePaths. All the paths share one page, which shows the screens of its address"
 
@@ -40,11 +51,7 @@ PCGameServer class >> mapPagesAt: somePaths on: aDispatcher [
 				cacheControl: 'max-age=86400'
 				on: aDispatcher ].
 	somePaths do: [ :path |
-			self
-				map: path
-				to: folder / 'index.html'
-				cacheControl: 'no-store'
-				on: aDispatcher ]
+		self mapPage: 'index.html' at: path on: aDispatcher ]
 ]
 
 { #category : 'accessing' }
