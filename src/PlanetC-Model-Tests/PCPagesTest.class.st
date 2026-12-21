@@ -58,7 +58,7 @@ PCPagesTest >> tearDown [
 { #category : 'tests' }
 PCPagesTest >> testServesThePagesOfTheFolder [
 
-	#( '/' '/host' '/backstage' '/projection' ) do: [ :each |
+	#( '/' '/host' '/backstage' ) do: [ :each |
 		self assert: (self get: each) contents equals: 'the page' ].
 	self
 		assert: (self get: '/assets/app.js') contents
@@ -66,7 +66,8 @@ PCPagesTest >> testServesThePagesOfTheFolder [
 	self
 		assert: (self get: '/assets/app.js') contentType
 		equals: ZnMimeType applicationJavascript.
-	self assert: (self get: '/assets/missing.js') code equals: 404
+	#( '/assets/missing.js' '/projection' ) do: [ :each |
+		self assert: (self get: each) code equals: 404 ]
 ]
 
 { #category : 'tests' }

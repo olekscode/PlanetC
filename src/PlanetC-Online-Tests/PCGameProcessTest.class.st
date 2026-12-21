@@ -21,7 +21,7 @@ Class {
 
 { #category : 'running' }
 PCGameProcessTest >> connect: aName token: aToken [
-	"Answer whether a page connecting as aName with a login token is accepted as the game master or the projection"
+	"Answer whether a page connecting as aName with a login token is accepted as the game master"
 
 	| ws |
 	ws := CMFakeWebSocket new.
@@ -278,10 +278,11 @@ PCGameProcessTest >> testOnlyTheCreatorOrAnAdministratorActsAsTheGameMaster [
 		((self tokenOf: 'pierre.bommel' isAdmin: false) -> true).
 		((self tokenOf: 'oleksandr.zaitsev' isAdmin: true) -> true) } do: [
 			:each |
-			#( '[GM]' '[Projection]' '[Backstage]' ) do: [ :page |
+			#( '[GM]' '[Backstage]' ) do: [ :page |
 				self
 					assert: (self connect: page token: each key)
-					equals: each value ] ]
+					equals: each value ].
+			self deny: (self connect: '[Projection]' token: each key) ]
 ]
 
 { #category : 'tests' }

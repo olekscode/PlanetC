@@ -156,12 +156,11 @@ PCGame >> canStart [
 
 { #category : 'game flow' }
 PCGame >> catchUp: aClient [
-	"Send the state of the game to a player, the game master or the projection"
+	"Send the state of the game to a player or a game master page"
 
-	| isWatching |
-	isWatching := aClient hasRole or: [ server isProjection: aClient ].
 	(self phase = 'lobby' or: [
-		 isWatching not or: [ aClient isConnected not ] ]) ifTrue: [ ^ self ].
+		 aClient hasRole not or: [ aClient isConnected not ] ]) ifTrue: [
+		^ self ].
 	[ aClient sendMessage: (self stateFor: aClient) ]
 		on: Error
 		do: [ :e |

@@ -159,7 +159,7 @@ PCCoordinatorTest >> testAnAddressThatIsNotARunningGameLeadsToItsResultsOrHome [
 		('/' , code asUppercase -> ('/data/' , code)).
 		('/' , code , '/host' -> ('/data/' , code)).
 		('/523/' -> '/data/523').
-		('/xb7k/projection' -> '/?code=xb7k').
+		('/xb7k/backstage' -> '/?code=xb7k').
 		('/XB7K' -> '/?code=xb7k') } do: [ :each |
 			| response |
 			response := ZnClient new
@@ -277,9 +277,7 @@ PCCoordinatorTest >> testLoginGivesTheOpenGames [
 	self assert:
 		((game at: 'gameMasterPage') beginsWith: code , '/host#token=').
 	self assert:
-		((game at: 'backstage') beginsWith: code , '/backstage#token=').
-	self assert:
-		((game at: 'projection') beginsWith: code , '/projection#token=')
+		((game at: 'backstage') beginsWith: code , '/backstage#token=')
 ]
 
 { #category : 'tests' }

@@ -4,7 +4,7 @@ I am the game server of one game of Planet C online. I serve the same pages as `
 ## Responsibility:
 
 - I listen on the local address only, on the port the coordinator chose, and fail if it is busy rather than take another one.
-- I refuse a page that connects as the game master or the projection unless its first message holds the login token of the creator of the game or of an administrator, under `loginToken`. I read the token myself and never ask the database. The pages themselves are open to anyone: without the token they can do nothing. With the token, the newest computer takes over from an older one.
+- I refuse a page that connects as the game master (the host page or backstage) unless its first message holds the login token of the creator of the game or of an administrator, under `loginToken`. I read the token myself and never ask the database. The pages themselves are open to anyone: without the token they can do nothing. With the token, the newest computer takes over from an older one.
 - I know how long the game has been idle: since a page joined it or sent something other than a ping or the request for the list of players that the game master page sends every 2 seconds.
 - I let the game master page close the game (`gmClose`): I run what `PCGameProcess` gave me for it, in its own process. With `keep` true, a test game is first made a normal game, so that its data stays. I tell the game master page whether the game is a test, in `gmAccepted`.
 - I tell `PCGameProcess` when the game changed: after each message other than a ping, and after each step of the game, so that it writes the game to its file.
@@ -90,7 +90,7 @@ PCOnlineGameServer >> client: newClient canReplace: oldClient [
 	"The game master continues on the newest computer. Their login token was checked before"
 
 	^ (super client: newClient canReplace: oldClient) or: [
-		  self isGameMasterOrProjection: newClient ]
+		  self gameMasterPages includes: newClient name ]
 ]
 
 { #category : 'activity' }
@@ -137,13 +137,6 @@ PCOnlineGameServer >> initialize [
 	changeAction := [ ]
 ]
 
-{ #category : 'testing' }
-PCOnlineGameServer >> isGameMasterOrProjection: aClient [
-
-	^ (self gameMasterPages includes: aClient name) or: [
-		  self isProjection: aClient ]
-]
-
 { #category : 'activity' }
 PCOnlineGameServer >> publishState [
 	"The game sends its state after each of its steps, also at the end of a turn"
@@ -166,10 +159,10 @@ PCOnlineGameServer >> receive: aDictionary from: aClient [
 
 { #category : 'testing' }
 PCOnlineGameServer >> refuses: aClient [
-	"Only the creator of the game or an administrator may connect as the game master or the projection"
+	"Only the creator of the game or an administrator may connect as the game master"
 
 	^ (super refuses: aClient) or: [
-			  (self isGameMasterOrProjection: aClient) and: [
+			  (self gameMasterPages includes: aClient name) and: [
 				  (self allowsGameMaster: aClient) not ] ]
 ]
 

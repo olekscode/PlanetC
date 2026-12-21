@@ -3,8 +3,7 @@ Class {
 	#superclass : 'CMGameServer',
 	#instVars : [
 		'agents',
-		'game',
-		'shown'
+		'game'
 	],
 	#classVars : [
 		'PagesFolder'
@@ -67,17 +66,9 @@ PCGameServer class >> pagesFolder: aFileReference [
 	PagesFolder := aFileReference
 ]
 
-{ #category : 'projection' }
-PCGameServer >> acceptProjection: aClient [
-
-	(self isProjection: aClient) ifFalse: [ ^ self ].
-	self sendShownTo: aClient.
-	aClient sendMessage: self acceptedMessage
-]
-
-{ #category : 'projection' }
+{ #category : 'accessing' }
 PCGameServer >> acceptedMessage [
-	"The answer to a game master page or a projection that is let in: where the phones can join"
+	"The answer to a game master page that is let in: where the phones can join"
 
 	^ Dictionary new
 		  at: 'type' put: 'gmAccepted';
@@ -88,11 +79,10 @@ PCGameServer >> acceptedMessage [
 
 { #category : 'testing' }
 PCGameServer >> accepts: aType from: aClient [
-	"Only the host page moves the game forward, and only backstage corrects the moves and the protected cells and deducts. Both, and the projection, ask for the players"
+	"Only the host page moves the game forward, and only backstage corrects the moves and the protected cells and deducts. Both ask for the players"
 
-	aType = 'gmPlayers' ifTrue: [
-		^ aClient role = PCGameMasterRole or: [ self isProjection: aClient ] ].
 	aClient role = PCGameMasterRole ifFalse: [ ^ false ].
+	aType = 'gmPlayers' ifTrue: [ ^ true ].
 	^ aClient name
 	  =
 		  ((#( 'gmMove' 'gmProtect' 'gmDeduct' 'gmUndoDeduction' )
@@ -239,8 +229,7 @@ PCGameServer >> handleGameMasterRequest: aDictionary from: aClient [
 	type := aDictionary at: 'type'.
 
 	type = 'gmLogin' ifTrue: [
-			(self gameMasterPages includes: aClient name) ifFalse: [
-				^ self acceptProjection: aClient ].
+			(self gameMasterPages includes: aClient name) ifFalse: [ ^ self ].
 			aClient role: PCGameMasterRole.
 			game catchUp: aClient.
 			^ aClient sendMessage: self acceptedMessage ].
@@ -311,13 +300,6 @@ PCGameServer >> handleGameMasterRequest: aDictionary from: aClient [
 	type = 'gmFinish' ifTrue: [ ^ answer value: game finish ].
 	type = 'gmClose' ifTrue: [ ^ answer value: self closeGame ].
 
-	type = 'gmShow' ifTrue: [
-			shown := aDictionary at: 'shown'.
-			^ self clients
-				  select: [ :each |
-				  (self isProjection: each) and: [ each isConnected ] ]
-				  thenDo: [ :each | self sendShownTo: each ] ].
-
 	type = 'gmMove' ifTrue: [
 			^ answer value: (game
 					   changeMove: (aDictionary at: 'harvesterCells')
@@ -337,14 +319,9 @@ PCGameServer >> householdClients [
 
 { #category : 'initialization' }
 PCGameServer >> initialize [
-	super initialize.
-	agents := Dictionary new.
-	shown := Dictionary new
-]
 
-{ #category : 'projection' }
-PCGameServer >> isProjection: aClient [
-	^ self projection isProjection: aClient
+	super initialize.
+	agents := Dictionary new
 ]
 
 { #category : 'as yet unclassified' }
@@ -371,15 +348,6 @@ PCGameServer >> refuses: aClient [
 		  (aClient handshake at: 'gameMaster' ifAbsent: [ false ]) ~= true ]
 ]
 
-{ #category : 'projection' }
-PCGameServer >> sendShownTo: aClient [
-	"Tell the projection what the game master's page shows: the QR code or the players, the address to join, the animals"
-
-	aClient sendMessage: {
-			('type' -> 'gmShow').
-			('shown' -> shown) } asDictionary
-]
-
 { #category : 'accessing' }
 PCGameServer >> serveOn: aPortNumber [
 	"Serve the game as it is, such as a game read back from a file"
@@ -399,8 +367,7 @@ PCGameServer >> serveOn: aPortNumber [
 		mapPagesAt: {
 				'/'.
 				self gameMasterPath.
-				'/backstage'.
-				'/projection' }
+				'/backstage' }
 		on: dispatcher.
 
 	"A phone opens several connections while it loads its page, and Zinc refuses them above 32. Each connection takes 3 places in the table of the virtual machine, which starts with 256: a connection beyond them fails"

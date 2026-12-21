@@ -88,7 +88,7 @@ PCCoordinator >> address [
 
 { #category : 'pages' }
 PCCoordinator >> address: aPage ofGame: aCode token: aToken identity: anArray [
-	"Answer the address of the game master page or the projection of a game, relative to my pages. After the #, which the browser keeps to itself, it gives the page the login token and what it shows of the game: organisation, type of business, public or professional"
+	"Answer the address of a game master page of a game, relative to my pages. After the #, which the browser keeps to itself, it gives the page the login token and what it shows of the game: organisation, type of business, public or professional"
 
 	^ String streamContents: [ :stream |
 			  stream
@@ -321,11 +321,6 @@ PCCoordinator >> openGamesOf: aGameMaster [
 							      identity: identity)).
 						    ('backstage' -> (self
 							      address: 'backstage'
-							      ofGame: each first
-							      token: token
-							      identity: identity)).
-						    ('projection' -> (self
-							      address: 'projection'
 							      ofGame: each first
 							      token: token
 							      identity: identity)) } asDictionary ])) } asDictionary
