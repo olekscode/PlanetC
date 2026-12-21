@@ -21,10 +21,9 @@ Class {
 
 { #category : 'initialization' }
 PCGame >> allRequiredActionsSubmitted [
-	| players |
-	players := server householdClients select: [ :c | c isConnected ].
-	^ players notEmpty and: [
-		players allSatisfy: [ :c | householdsWithMove includes: (server agentFor: c) ] ]
+
+	^ self householdsWithPlayer allSatisfy: [ :each |
+		  householdsWithMove includes: each ]
 ]
 
 { #category : 'game flow' }
@@ -793,7 +792,7 @@ PCGame >> undoTransfer: aNumber [
 
 { #category : 'game flow' }
 PCGame >> waitForChoicesOf: aPhase [
-	"Wait until every connected player of the turn has sent their choices. When the time is over, their phones send the choices made so far, so wait up to 3 more seconds for them"
+	"Wait until every player of the turn has sent their choices, also those who are offline: they may be reconnecting. When the time is over, their phones send the choices made so far, so wait up to 3 more seconds for them"
 
 	[ DateAndTime now < turnEndsAt and: [ aPhase hasEveryChoice not ] ]
 		whileTrue: [ (Delay forMilliseconds: 500) wait ].
@@ -806,7 +805,7 @@ PCGame >> waitForChoicesOf: aPhase [
 
 { #category : 'game flow' }
 PCGame >> waitForHouseholdsTurn: aPhase [
-	"Announce the turn of the families, and end it when its time is over or when every connected family has moved"
+	"Announce the turn of the families, and end it when its time is over or when every family has moved"
 
 	| round seconds |
 	seconds := turnSeconds.

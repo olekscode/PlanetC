@@ -107,16 +107,17 @@ PCGameTest >> testBackstageDeductsFromAFamilyAtAnyMomentAndTheFamilyLearnsIt [
 PCGameTest >> testBackstageFollowsWhoSentAndCorrectsMovesButDoesNotMoveTheGameForward [
 	"Backstage sees what the game master sees, and is not a player. Only backstage corrects the moves, and only the host page moves the game forward"
 
-	| backstage cells harvesterCells |
+	| backstage cells harvesterCells phone |
 	self startGameWith: #( 'alice' 'bob' ).
-	self connect: 'alice' from: 'phone 1'.
-	game proceed: 60.
+	phone := self connect: 'alice' from: 'phone 1'.
+	game proceed: 0.
 	self waitForPhase: 'householdsTurn'.
 	server
 		handleData: {
 				('type' -> 'move').
 				('harvesterCells' -> #( 1 7 )) } asDictionary
 		forClient: (self clientNamed: 'alice').
+	phone close.
 	self waitForPhase: 'householdsDone'.
 	self connectGameMaster.
 	server
@@ -507,4 +508,26 @@ PCGameTest >> testSecondSessionKeepsTheResultsOfTheFirst [
 	self
 		assert: ((first at: 'ranger') first at: 'biomassBeforeHarvest')
 		equals: model initialBiomassMatrix sum
+]
+
+{ #category : 'tests' }
+PCGameTest >> testTurnWaitsForAFamilyThatLostItsConnection [
+
+	| sendMove |
+	sendMove := [ :name |
+		            server
+			            handleData: {
+					            ('type' -> 'move').
+					            ('harvesterCells' -> #( 1 2 )) } asDictionary
+			            forClient: (self clientNamed: name) ].
+	self startGameWith: #( 'alice' 'bob' ).
+	self connect: 'alice' from: 'phone 1'.
+	game proceed: 60.
+	self waitForPhase: 'householdsTurn'.
+	sendMove value: 'alice'.
+	1 second wait.
+	self assert: game phase equals: 'householdsTurn'.
+	self connect: 'bob' from: 'phone 2'.
+	sendMove value: 'bob'.
+	self waitForPhase: 'householdsDone'
 ]
