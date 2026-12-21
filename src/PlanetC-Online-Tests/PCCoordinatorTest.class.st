@@ -325,7 +325,10 @@ PCCoordinatorTest >> testOpenGamesOfTheirCreatorOrAnAdministratorAreOffered [
 { #category : 'tests' }
 PCCoordinatorTest >> testServesTheHomePage [
 
-	self assert: (self get: '/') contents equals: 'the page'.
+	self assert: (self get: '/') contents equals: 'the home page'.
+	self
+		assert: (self get: '/assets/app.js') contents
+		equals: 'the script'.
 	self
 		assert: (self get: '/dashboard') contents
 		equals: 'the dashboard'

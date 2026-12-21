@@ -255,15 +255,15 @@ PCCoordinator >> logIn: aRequest [
 
 { #category : 'running' }
 PCCoordinator >> mapPagesOn: aDispatcher [
-	"The home page has its own path, because the page at / is the one of the players in a local game. The requests of the pages are under /app/"
+	"The home page has its own file, because index.html at / is the page of the players in a local game. The requests of the pages are under /app/"
 
-	PCGameServer mapPagesAt: #( '/home' ) on: aDispatcher.
+	PCGameServer mapPagesAt: #(  ) on: aDispatcher.
+	PCGameServer mapPage: 'home.html' at: '/' on: aDispatcher.
 	PCGameServer
 		mapPage: 'dashboard.html'
 		at: '/dashboard'
 		on: aDispatcher.
 	aDispatcher
-		map: '/' to: [ :request :response | ZnResponse redirect: 'home' ];
 		map: '/app/login'
 		to: [ :request :response | mutex critical: [ self logIn: request ] ];
 		map: '/app/open-games' to: [ :request :response |

@@ -228,7 +228,7 @@ PCStatusPage >> pageOf: aStatus token: aToken [
 	^ self page: 'dashboard' with: [ :stream |
 			  stream
 			  <<
-			  '<header><p class="logo">Planet C</p><h1>Status of the server</h1><a class="button" href="home">Back to games</a></header><main>'.
+			  '<header><p class="logo">Planet C</p><h1>Status of the server</h1><a class="button" href="/">Back to games</a></header><main>'.
 			  self verdictOf: aStatus on: stream.
 			  aStatus hasFullTest ifTrue: [
 				  self fullTestOf: aStatus on: stream ].

@@ -20,6 +20,8 @@ PCPagesTest class >> newPagesFolder [
 	(folder / 'assets') ensureCreateDirectory.
 	folder / 'index.html' writeStreamDo: [ :stream |
 		stream << 'the page' ].
+	folder / 'home.html' writeStreamDo: [ :stream |
+		stream << 'the home page' ].
 	folder / 'dashboard.html' writeStreamDo: [ :stream |
 		stream << 'the dashboard' ].
 	folder / 'assets' / 'app.js' writeStreamDo: [ :stream |
