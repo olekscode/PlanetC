@@ -243,13 +243,13 @@ PCCoordinatorTest >> testGamesLeftWithASettingsFileStartAgain [
 
 { #category : 'tests' }
 PCCoordinatorTest >> testLoggedInGameMasterSeesTheStatusReport [
-	"From the home page, or with the login form of the status page itself, which works without the home page"
+	"From the home page, which posts its token, or with the login form of the status page itself, which works without the home page. A token in the address is refused, so that it never reaches the logs of the web server"
 
-	| fromHome fromItsForm |
-	fromHome := self get: '/status?token='
-		            ,
-		            (self tokenOf: 'pierre.bommel' password: 'p1')
-			            urlEncoded.
+	| token fromHome fromItsForm |
+	token := self tokenOf: 'pierre.bommel' password: 'p1'.
+	fromHome := self
+		            post: '/status'
+		            fields: { ('token' -> token) } asDictionary.
 	fromItsForm := self post: '/status' fields: {
 			               ('login' -> 'pierre.bommel').
 			               ('password' -> 'p1') } asDictionary.
@@ -257,7 +257,10 @@ PCCoordinatorTest >> testLoggedInGameMasterSeesTheStatusReport [
 		fromHome.
 		fromItsForm } do: [ :response |
 			self assert: response code equals: 200.
-			self assert: (response contents includesSubstring: 'id="report"') ]
+			self assert: (response contents includesSubstring: 'id="report"') ].
+	self
+		assert: (self get: '/status?token=' , token urlEncoded) code
+		equals: 403
 ]
 
 { #category : 'tests' }
@@ -279,20 +282,31 @@ PCCoordinatorTest >> testLoginGivesTheOpenGames [
 
 { #category : 'tests' }
 PCCoordinatorTest >> testOnlyALoggedInGameMasterCanRunTheBrowserCheck [
+	"The token goes in a header and in the first message of the WebSocket, never in the address"
 
-	| token speed echo |
-	token := (self tokenOf: 'pierre.bommel' password: 'p1') urlEncoded.
-	speed := [ :aToken | self get: '/app/speed?token=' , aToken ].
+	| token speed refused echo |
+	token := self tokenOf: 'pierre.bommel' password: 'p1'.
+	speed := [ :aToken |
+		         ZnClient new
+			         beOneShot;
+			         enforceHttpSuccess: false;
+			         url: 'http://127.0.0.1:8750/app/speed';
+			         headerAt: 'Authorization' put: 'Bearer ' , aToken;
+			         get;
+			         response ].
 	self assert: (speed value: 'forged.token') code equals: 403.
 	self assert: (speed value: token) contents size equals: 100000.
 	self
-		should: [
-				ZnWebSocket to:
-				'ws://127.0.0.1:8750/app/echo?token=forged.token' asZnUrl ]
-		raise: ZnWebSocketFailed.
-	echo := ZnWebSocket to:
-	        ('ws://127.0.0.1:8750/app/echo?token=' , token) asZnUrl.
+		assert: (self get: '/app/speed?token=' , token urlEncoded) code
+		equals: 403.
+	refused := ZnWebSocket to: 'ws://127.0.0.1:8750/app/echo' asZnUrl.
 	[
+		refused sendMessage: 'forged.token'.
+		self should: [ refused readMessage ] raise: ConnectionClosed ]
+		ensure: [ refused isConnected ifTrue: [ refused close ] ].
+	echo := ZnWebSocket to: 'ws://127.0.0.1:8750/app/echo' asZnUrl.
+	[
+		echo sendMessage: token.
 		echo sendMessage: 'ping 1'.
 		self assert: echo readMessage equals: 'ping 1' ] ensure: [
 		echo close ]

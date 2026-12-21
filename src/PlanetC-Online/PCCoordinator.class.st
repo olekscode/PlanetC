@@ -156,17 +156,13 @@ PCCoordinator >> database [
 
 { #category : 'requests' }
 PCCoordinator >> echo: aRequest [
-	"Open the WebSocket of the browser check of the status page, for a logged-in game master. It sends back each message, for at most two minutes, until the browser leaves"
+	"Open the WebSocket of the browser check of the status page. Its first message must be the token of a logged-in game master, because a WebSocket cannot send it in a header. Then it sends back each message, for at most two minutes, until the browser leaves"
 
-	[
-		tokens gameMasterFrom:
-			(aRequest uri queryAt: 'token' ifAbsent: [ '' ]) ]
-		on: PCLoginRefused
-		do: [ ^ self json: Dictionary new status: 403 ].
 	^ (ZnWebSocketDelegate handler: [ :webSocket |
 			   | until |
 			   until := DateAndTime now + 2 minutes.
 			   [
+				   tokens gameMasterFrom: webSocket readMessage.
 				   [ DateAndTime now < until ] whileTrue: [
 					   webSocket sendMessage: webSocket readMessage ].
 				   webSocket close ]
@@ -385,7 +381,7 @@ PCCoordinator >> setEnvironment: anEnvironment folder: aFolder launcher: aLaunch
 
 { #category : 'requests' }
 PCCoordinator >> showStatus: aRequest [
-	"Answer the status page of the server to a logged-in game master. Its form asks for a full test first. Without a token, it has its own login form, because it must work when the home page doesn't"
+	"Answer the status page of the server to a logged-in game master. The home page posts the token; the form of the page asks for a full test. Without a token, it has its own login form, because it must work when the home page doesn't"
 
 	| page isLogin gameMaster status |
 	page := PCStatusPage release: release.
@@ -405,7 +401,8 @@ PCCoordinator >> showStatus: aRequest [
 								                  ifFalse: [ 'Please log in.' ]))
 					                status: 403 ].
 	status := PCServerStatus of: self.
-	(aRequest method = #POST and: [ isLogin not ]) ifTrue: [
+	(aRequest method = #POST and: [
+		 aRequest entity includesField: 'test' ]) ifTrue: [
 		status runFullTestBy: gameMaster ].
 	^ self
 		  html: (page pageOf: status token: (tokens tokenFor: gameMaster))
@@ -499,10 +496,14 @@ PCCoordinator >> stop [
 
 { #category : 'requests' }
 PCCoordinator >> tokenOf: aRequest [
+	"A form posts the token. A request from a script sends it in its header, so that it never reaches the logs of the web server"
 
 	^ aRequest method = #POST
 		  ifTrue: [ aRequest entity at: 'token' ifAbsent: [ '' ] ]
-		  ifFalse: [ aRequest uri queryAt: 'token' ifAbsent: [ '' ] ]
+		  ifFalse: [
+				  ((aRequest headers at: 'Authorization' ifAbsent: [ '' ])
+					   copyReplaceAll: 'Bearer '
+					   with: '') trimBoth ]
 ]
 
 { #category : 'accessing' }

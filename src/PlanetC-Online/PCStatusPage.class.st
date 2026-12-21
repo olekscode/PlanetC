@@ -278,7 +278,7 @@ PCStatusPage >> resourcesOf: aStatus on: aStream [
 
 { #category : 'private' }
 PCStatusPage >> script [
-	"Download from /app/speed for 5 seconds, with 6 requests at a time. Then send a message every 2 seconds on the WebSocket of /app/echo for a minute, and tell whether every one came back"
+	"Download from /app/speed for 5 seconds, with 6 requests at a time. Then send a message every 2 seconds on the WebSocket of /app/echo for a minute, and tell whether every one came back. The token goes in a header and in the first message of the WebSocket, never in an address, so that it does not reach the logs of the web server"
 
 	^ '<script>
 async function downloadSpeed(token) {
@@ -287,7 +287,7 @@ async function downloadSpeed(token) {
   let bytes = 0;
   const download = async () => {
     while (seconds() < 5) {
-      const response = await fetch("/app/speed?token=" + token, { cache: "no-store", signal: AbortSignal.timeout(20000) });
+      const response = await fetch("/app/speed", { headers: { Authorization: "Bearer " + token }, cache: "no-store", signal: AbortSignal.timeout(20000) });
       if (!response.ok) throw new Error("refused");
       const piece = await response.arrayBuffer();
       bytes += piece.byteLength;
@@ -301,7 +301,7 @@ async function downloadSpeed(token) {
 async function checkBrowser(button) {
   const out = document.getElementById("browser");
   const progress = document.getElementById("browser-progress");
-  const token = encodeURIComponent(button.dataset.token);
+  const token = button.dataset.token;
   button.disabled = true;
   out.className = "";
   out.textContent = "Measuring the speed...";
@@ -311,7 +311,7 @@ async function checkBrowser(button) {
   } catch (error) {
     speed = "The download speed could not be measured.";
   }
-  const url = new URL("/app/echo?token=" + token, location.href);
+  const url = new URL("/app/echo", location.href);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   let opened = false, done = false, sent = 0, answered = 0, timer;
   const end = (ok, text) => {
@@ -330,6 +330,7 @@ async function checkBrowser(button) {
   const ws = new WebSocket(url);
   ws.onopen = () => {
     opened = true;
+    ws.send(token);
     timer = setInterval(() => {
       if (sent === 30) {
         if (answered === sent) end(true, "The connection stayed open for one minute and all " + sent + " messages came back.");
@@ -371,7 +372,7 @@ PCStatusPage >> testsWith: aToken on: aStream [
 
 	aStream
 		<<
-			'<section><h2>Test before a game</h2><div class="cards two"><article class="card test"><h3>The server</h3><p>Plays a complete test game with pretend players, 2 sessions of 5 rounds, then deletes it. It takes about 30 seconds.</p><form method="post" action="status" onsubmit="const button = this.querySelector(''button''); button.disabled = true; button.textContent = ''Running the full test...''"><input type="hidden" name="token" value="';
+			'<section><h2>Test before a game</h2><div class="cards two"><article class="card test"><h3>The server</h3><p>Plays a complete test game with pretend players, 2 sessions of 5 rounds, then deletes it. It takes about 30 seconds.</p><form method="post" action="status" onsubmit="const button = this.querySelector(''button''); button.disabled = true; button.textContent = ''Running the full test...''"><input type="hidden" name="test" value="full"><input type="hidden" name="token" value="';
 		<< aToken asHTMLString;
 		<<
 			'"><button type="submit">Run a full test</button></form></article><article class="card test"><h3>This browser</h3><p id="browser">Measures the speed of the internet here, then keeps a connection to the server open for one minute, as a game does. Run it on the Wi-Fi of the venue.</p><progress id="browser-progress" max="30" value="0" hidden></progress><button type="button" data-token="';
