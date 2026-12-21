@@ -5,7 +5,7 @@ I record a game of Planet C online in its `PCDatabase`: its players, and each ro
 
 - I save each round as one SQL string, so that it is stored completely or not at all, and saving it twice stores it once.
 - I remember when each turn of the round started, its timer, and which harvesters the game master moved, until the round is saved.
-- I change the stocks of a round already saved when the game master deducts on its results.
+- I change the stocks of a round already saved when the game master deducts on its results, and save or delete a transfer made or undone on them, with the stocks of both families, in one statement that changes them only once.
 - I name players by the name they joined with, and give each family its number in the game.
 - I delete a test game with everything saved of it when it closes, unless its game master chose to keep it as a normal game.
 
@@ -19,7 +19,8 @@ I record a game of Planet C online in its `PCDatabase`: its players, and each ro
 
 - `saver:` and `gameId:` give me the saver and the id of the row of the game in `games`, which the coordinator creates.
 - `saveGame:` saves the players when the game starts.
-- `saveRound:of:` saves a round that has just been calculated. It saves the players again, skipping those already stored, so that each round can be saved on its own.
+- `saveRound:of:` saves a round that has just been calculated, with its transfers.
+- `transferAdded:of:` and `transferRemoved:of:` save or delete a transfer of a round already saved. It saves the players again, skipping those already stored, so that each round can be saved on its own.
 - `isTest:` tells me that the game is a test; `keepGame` makes it a normal game; `closeGame` marks the game closed, or deletes it if it is still a test.
 
 ```
@@ -182,6 +183,22 @@ PCDatabaseRecorder >> literal: anObject [
 		  anObject p3PrintUsing: P3FormattedStatement new on: s ]
 ]
 
+{ #category : 'sql' }
+PCDatabaseRecorder >> literalsOf: aTransfer in: aGame [
+	"Its number, units, time, game, session, round, giver and receiver, as SQL"
+
+	^ {
+		  aTransfer number.
+		  aTransfer units.
+		  aTransfer time.
+		  gameId.
+		  session.
+		  aTransfer round.
+		  (aGame server nameFor: aTransfer giver).
+		  (aGame server nameFor: aTransfer receiver) } collect: [ :each |
+		  self literal: each ]
+]
+
 { #category : 'recording' }
 PCDatabaseRecorder >> newGame [
 
@@ -262,11 +279,12 @@ PCDatabaseRecorder >> saver: aSaver [
 
 { #category : 'sql' }
 PCDatabaseRecorder >> sqlForRound: round of: aGame [
-	"Insert the round, and its timers, cells, harvesters and stocks only if the round was not saved yet"
+	"Insert the round, and its timers, cells, harvesters, transfers and stocks only if the round was not saved yet"
 
-	| model players |
+	| model players transfers |
 	model := aGame cormasModel.
 	players := ' JOIN players p ON p.game_id = ' , gameId printString , ' AND p.name = v.name'.
+	transfers := self transferRowsOf: aGame inRound: round.
 	^ String streamContents: [ :s |
 		s
 			<< 'WITH new_round AS (INSERT INTO rounds (game_id, session, number, started_at, ended_at, total_harvest, final_biomass, newborns) VALUES ';
@@ -283,7 +301,18 @@ PCDatabaseRecorder >> sqlForRound: round of: aGame [
 			<< '), new_harvesters AS (';
 			<< (self insertInto: 'harvesters (round_id, player_id, number, cell, biomass, moved_by_game_master)' select: 'p.id, v.number, v.cell::integer, v.biomass, v.moved' from: (self harvesterRowsOf: aGame) as: 'v(name, number, cell, biomass, moved)');
 			<< players;
-			<< ') ';
+			<< ')'.
+		transfers ifNotEmpty: [
+			s
+				<< ', new_transfers AS (';
+				<< (self insertInto: 'transfers (round_id, number, giver_id, receiver_id, units, transferred_at)' select: 'v.number, g.id, c.id, v.units, v.at::timestamptz' from: transfers as: 'v(number, giver, receiver, units, at)');
+				<< ' JOIN players g ON g.game_id = ';
+				<< gameId printString;
+				<< ' AND g.name = v.giver JOIN players c ON c.game_id = ';
+				<< gameId printString;
+				<< ' AND c.name = v.receiver)' ].
+		s
+			<< ' ';
 			<< (self insertInto: 'family_stocks (round_id, player_id, stock, deducted)' select: 'p.id, v.stock, v.deducted' from: (self stockRowsOf: aGame inRound: round) as: 'v(name, stock, deducted)');
 			<< players ]
 ]
@@ -305,6 +334,46 @@ PCDatabaseRecorder >> stockRowsOf: aGame inRound: round [
 				  (family deductionsIn: round) } ]
 ]
 
+{ #category : 'recording' }
+PCDatabaseRecorder >> transferAdded: aTransfer of: aGame [
+	"Save a transfer on the results of a round already saved, and change at once the stocks of both families in that round and the saved rounds after it"
+
+	saver save: (self
+			 with:
+				 ('INSERT INTO transfers (round_id, number, giver_id, receiver_id, units, transferred_at) SELECT r.id, {1}, g.id, c.id, {2}, {3}::timestamptz FROM rounds r, players g, players c WHERE r.game_id = {4} AND r.session = {5} AND r.number = {6} AND g.game_id = {4} AND g.name = {7} AND c.game_id = {4} AND c.name = {8} ON CONFLICT DO NOTHING RETURNING 1'
+					  format: (self literalsOf: aTransfer in: aGame))
+			 changingStocksBy: aTransfer
+			 times: 1
+			 in: aGame)
+]
+
+{ #category : 'recording' }
+PCDatabaseRecorder >> transferRemoved: aTransfer of: aGame [
+	"Delete an undone transfer of a round already saved, and give back at once the stocks of both families in that round and the saved rounds after it"
+
+	saver save: (self
+			 with:
+				 ('DELETE FROM transfers USING rounds r WHERE transfers.round_id = r.id AND r.game_id = {4} AND r.session = {5} AND transfers.number = {1} RETURNING 1'
+					  format: (self literalsOf: aTransfer in: aGame))
+			 changingStocksBy: aTransfer
+			 times: -1
+			 in: aGame)
+]
+
+{ #category : 'sql' }
+PCDatabaseRecorder >> transferRowsOf: aGame inRound: round [
+
+	^ aGame transfers
+		  select: [ :each | each round = round ]
+		  thenCollect: [ :each |
+				  {
+					  each number.
+					  (aGame server nameFor: each giver).
+					  (aGame server nameFor: each receiver).
+					  each units.
+					  each time } ]
+]
+
 { #category : 'sql' }
 PCDatabaseRecorder >> values: rows [
 	"Answer the rows as the SQL of a VALUES list"
@@ -312,4 +381,22 @@ PCDatabaseRecorder >> values: rows [
 	^ ', ' join: (rows collect: [ :row |
 			   '(' , (', ' join: (row collect: [ :each | self literal: each ]))
 			   , ')' ])
+]
+
+{ #category : 'sql' }
+PCDatabaseRecorder >> with: aChangeOfTransfers changingStocksBy: aTransfer times: aSign in: aGame [
+	"Answer one statement that changes the stocks of both families only if aChangeOfTransfers changed a row, so that saving it twice changes them once"
+
+	| literals |
+	literals := (self literalsOf: aTransfer in: aGame) , {
+		            (self literal: aTransfer units * aSign).
+		            (self literal: aTransfer units * aSign negated) }.
+	^ String streamContents: [ :s |
+			  s
+				  << 'WITH changed AS (';
+				  << aChangeOfTransfers;
+				  << ') ';
+				  <<
+					  ('UPDATE family_stocks s SET stock = s.stock + CASE WHEN p.name = {8} THEN {9} ELSE {10} END FROM rounds r, players p, changed WHERE r.id = s.round_id AND p.id = s.player_id AND r.game_id = {4} AND r.session = {5} AND r.number >= {6} AND p.name IN ({7}, {8})'
+						   format: literals) ]
 ]

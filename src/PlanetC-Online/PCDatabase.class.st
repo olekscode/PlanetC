@@ -58,6 +58,7 @@ PCDatabase class >> deletionOfGame: anId [
 	"The SQL that deletes a game and everything saved of it, in one transaction"
 
 	^ 'BEGIN;
+DELETE FROM transfers WHERE round_id IN (SELECT id FROM rounds WHERE game_id = {1});
 DELETE FROM family_stocks WHERE round_id IN (SELECT id FROM rounds WHERE game_id = {1});
 DELETE FROM harvesters WHERE round_id IN (SELECT id FROM rounds WHERE game_id = {1});
 DELETE FROM cell_states WHERE round_id IN (SELECT id FROM rounds WHERE game_id = {1});
@@ -214,7 +215,16 @@ CREATE TABLE IF NOT EXISTS family_stocks (
 	stock integer NOT NULL,
 	PRIMARY KEY (round_id, player_id));
 
-ALTER TABLE family_stocks ADD COLUMN IF NOT EXISTS deducted integer NOT NULL DEFAULT 0;'
+ALTER TABLE family_stocks ADD COLUMN IF NOT EXISTS deducted integer NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS transfers (
+	round_id integer NOT NULL REFERENCES rounds,
+	number integer NOT NULL,
+	giver_id integer NOT NULL REFERENCES players,
+	receiver_id integer NOT NULL REFERENCES players,
+	units integer NOT NULL,
+	transferred_at timestamptz NOT NULL,
+	PRIMARY KEY (round_id, number));'
 ]
 
 { #category : 'executing' }

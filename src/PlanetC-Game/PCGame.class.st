@@ -12,7 +12,8 @@ Class {
 		'turnSeconds',
 		'previousSessions',
 		'sessionStartedAt',
-		'cellsProtectedByParkManager'
+		'cellsProtectedByParkManager',
+		'lastTransferNumber'
 	],
 	#category : 'PlanetC-Game',
 	#package : 'PlanetC-Game'
@@ -201,6 +202,15 @@ PCGame >> changedDeductionsOf: aHousehold by: units inRound: round [
 	server publishState
 ]
 
+{ #category : 'transfers' }
+PCGame >> changedTransfer: aTransfer by: aRecording [
+	"A round not saved yet saves its transfers with it"
+
+	aTransfer round < self cormasModel currentStep ifTrue: [
+		self saveData: aRecording ].
+	server publishState
+]
+
 { #category : 'game flow' }
 PCGame >> correctProtection: cellIds [
 	"The game master's correction of the park manager's choice, after their turn"
@@ -266,6 +276,7 @@ PCGame >> initialize [
 	finished := false.
 	turnSeconds := 0.
 	session := 1.
+	lastTransferNumber := 0.
 	recorder := PCDataCollector new.
 	rangerRounds := OrderedCollection new.
 	householdsWithMove := Set new.
@@ -285,6 +296,29 @@ PCGame >> isProtectionChangedByGameMasterAt: cellId [
 
 	^ (self cormasModel cells at: cellId) isProtected
 	  ~= (cellsProtectedByParkManager includes: cellId)
+]
+
+{ #category : 'transfers' }
+PCGame >> lastTransferNumber [
+	"A game written to its file before there were transfers has none"
+
+	^ lastTransferNumber ifNil: [ lastTransferNumber := 0 ]
+]
+
+{ #category : 'transfers' }
+PCGame >> messageOfTransfer: aTransfer [
+
+	| households |
+	households := self cormasModel households asArray.
+	^ Dictionary new
+		  at: 'number' put: aTransfer number;
+		  at: 'round' put: aTransfer round;
+		  at: 'from' put: (households indexOf: aTransfer giver);
+		  at: 'to' put: (households indexOf: aTransfer receiver);
+		  at: 'giver' put: (server nameFor: aTransfer giver);
+		  at: 'receiver' put: (server nameFor: aTransfer receiver);
+		  at: 'units' put: aTransfer units;
+		  yourself
 ]
 
 { #category : 'broadcast' }
@@ -485,6 +519,7 @@ PCGame >> roundResultOf: aHousehold [
 		  at: 'gain' put: (gains ifEmpty: [ 0 ] ifNotEmpty: [ gains last ]);
 		  at: 'total' put: aHousehold totalGain;
 		  at: 'deducted' put: aHousehold deductionCount;
+		  at: 'transferred' put: aHousehold transferred;
 		  at: 'stock' put: aHousehold stock;
 		  at: 'harvesters' put: (self harvesterResultsFor: aHousehold);
 		  yourself
@@ -550,6 +585,7 @@ PCGame >> sessionResults [
 				at: 'gains' put: gains asArray;
 				at: 'total' put: household totalGain;
 				at: 'deducted' put: household deductionCount;
+				at: 'transferred' put: household transferred;
 				at: 'stock' put: household stock;
 				at: 'harvesters' put: (self harvesterResultsFor: household);
 				yourself ]);
@@ -639,6 +675,9 @@ PCGame >> stateFor: aClient [
 		at: 'session' put: session;
 		at: 'harvesterCount' put: (isHousehold ifTrue: [ household harvesters size ] ifFalse: [ 0 ]);
 		at: 'deductions' put: (isHousehold ifTrue: [ household deductionCount ] ifFalse: [ 0 ]);
+		at: 'transfers' put: (isHousehold
+			ifTrue: [ household transfers asArray collect: [ :each | self messageOfTransfer: each ] ]
+			ifFalse: [ #() ]);
 		at: 'round' put: self roundOnScreen;
 		at: 'turn' put: (phase = 'rangerTurn'
 			ifTrue: [ 'ranger' ]
@@ -669,6 +708,7 @@ PCGame >> stateFor: aClient [
 		^ state
 			at: 'maxRounds' put: model maxSteps;
 			at: 'moves' put: self moves;
+			at: 'transfers' put: (self transfers collect: [ :each | self messageOfTransfer: each ]);
 			at: 'results' put: self resultsMessage;
 			yourself ].
 
@@ -683,6 +723,39 @@ PCGame >> stateFor: aClient [
 	^ state
 ]
 
+{ #category : 'transfers' }
+PCGame >> transfer: units from: giverIndex to: receiverIndex [
+	"Move units of biomass from the stock of one family to the stock of another, in the round the game master sees. Before the first harvest, it belongs to round 1"
+
+	| households giver receiver transfer |
+	self isInLobby ifTrue: [ ^ 'notReady' ].
+	households := self cormasModel households asArray.
+	giver := households at: giverIndex ifAbsent: [ ^ 'notReady' ].
+	receiver := households at: receiverIndex ifAbsent: [ ^ 'notReady' ].
+	(giver == receiver or: [ units < 1 ]) ifTrue: [ ^ 'notReady' ].
+	lastTransferNumber := self lastTransferNumber + 1.
+	transfer := PCTransfer
+		            number: lastTransferNumber
+		            round: (self roundOnScreen max: 1)
+		            units: units
+		            from: giver
+		            to: receiver.
+	giver addTransfer: transfer.
+	receiver addTransfer: transfer.
+	self
+		changedTransfer: transfer
+		by: [ recorder transferAdded: transfer of: self ].
+	^ 'ok'
+]
+
+{ #category : 'transfers' }
+PCGame >> transfers [
+	"The transfers of this session, in the order they were made"
+
+	^ (self cormasModel households flatCollect: #transfers) asSet asArray
+		  sort: [ :a :b | a number <= b number ]
+]
+
 { #category : 'deductions' }
 PCGame >> undoDeductionOf: index [
 
@@ -695,6 +768,21 @@ PCGame >> undoDeductionOf: index [
 		changedDeductionsOf: household
 		by: -1
 		inRound: household undoDeduction.
+	^ 'ok'
+]
+
+{ #category : 'transfers' }
+PCGame >> undoTransfer: aNumber [
+
+	| transfer |
+	transfer := self transfers
+		            detect: [ :each | each number = aNumber ]
+		            ifNone: [ ^ 'notReady' ].
+	transfer giver removeTransfer: transfer.
+	transfer receiver removeTransfer: transfer.
+	self
+		changedTransfer: transfer
+		by: [ recorder transferRemoved: transfer of: self ].
 	^ 'ok'
 ]
 

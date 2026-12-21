@@ -5,7 +5,8 @@ Class {
 		'tile',
 		'gains',
 		'harvesters',
-		'deductions'
+		'deductions',
+		'transfers'
 	],
 	#category : 'PlanetC-Model',
 	#package : 'PlanetC-Model'
@@ -14,6 +15,12 @@ Class {
 { #category : 'initialization' }
 PCHousehold >> addHarvester: aHarvester [
 	harvesters add: aHarvester
+]
+
+{ #category : 'transfers' }
+PCHousehold >> addTransfer: aTransfer [
+
+	self transfers add: aTransfer
 ]
 
 { #category : 'deductions' }
@@ -58,7 +65,8 @@ PCHousehold >> initialize [
 	super initialize.
 	gains := OrderedCollection new.
 	harvesters := OrderedCollection new.
-	deductions := OrderedCollection new
+	deductions := OrderedCollection new.
+	transfers := OrderedCollection new
 ]
 
 { #category : 'removing' }
@@ -89,6 +97,12 @@ PCHousehold >> recordGain [
 	gains add: (harvesters inject: 0 into: [ :sum :harvester | sum + harvester collectedBiomass ])
 ]
 
+{ #category : 'transfers' }
+PCHousehold >> removeTransfer: aTransfer [
+
+	self transfers remove: aTransfer
+]
+
 { #category : 'initialization' }
 PCHousehold >> resetHarvest [
 	harvesters do: [ :harvester | harvester resetHarvest ]
@@ -97,10 +111,10 @@ PCHousehold >> resetHarvest [
 
 { #category : 'accessing' }
 PCHousehold >> stock [
-	"What was harvested, minus what the harvesters ate and what the game master deducted"
+	"What was harvested, minus what the harvesters ate and what the game master deducted, plus what the family received from others and minus what it gave"
 
 	^ self totalGain - (gains size * harvesters size)
-	  - self deductionCount
+	  - self deductionCount + self transferred
 ]
 
 { #category : 'accessing' }
@@ -118,6 +132,27 @@ PCHousehold >> tile: anObject [
 { #category : 'accessing' }
 PCHousehold >> totalGain [
 	^ gains inject: 0 into: [ :sum :each | sum + each ]
+]
+
+{ #category : 'transfers' }
+PCHousehold >> transferred [
+	"The units received minus the units given"
+
+	^ self transfers sum: [ :each | each unitsFor: self ]
+]
+
+{ #category : 'transfers' }
+PCHousehold >> transferredIn: aRound [
+
+	^ (self transfers select: [ :each | each round = aRound ]) sum: [
+		  :each | each unitsFor: self ]
+]
+
+{ #category : 'transfers' }
+PCHousehold >> transfers [
+	"A family written to its game file before there were transfers has none"
+
+	^ transfers ifNil: [ transfers := OrderedCollection new ]
 ]
 
 { #category : 'deductions' }

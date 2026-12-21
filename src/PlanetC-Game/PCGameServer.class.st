@@ -79,14 +79,13 @@ PCGameServer >> acceptedMessage [
 
 { #category : 'testing' }
 PCGameServer >> accepts: aType from: aClient [
-	"Only the host page moves the game forward, and only backstage corrects the moves and the protected cells and deducts. Both ask for the players"
+	"Only the host page moves the game forward, and only backstage corrects the moves and the protected cells, deducts and transfers. Both ask for the players"
 
 	aClient role = PCGameMasterRole ifFalse: [ ^ false ].
 	aType = 'gmPlayers' ifTrue: [ ^ true ].
 	^ aClient name
-	  =
-		  ((#( 'gmMove' 'gmProtect' 'gmDeduct' 'gmUndoDeduction' )
-			    includes: aType)
+	  = ((#( 'gmMove' 'gmProtect' 'gmDeduct' 'gmUndoDeduction'
+		       'gmTransfer' 'gmUndoTransfer' ) includes: aType)
 			   ifTrue: [ '[Backstage]' ]
 			   ifFalse: [ '[GM]' ])
 ]
@@ -309,7 +308,14 @@ PCGameServer >> handleGameMasterRequest: aDictionary from: aClient [
 	type = 'gmDeduct' ifTrue: [
 		^ answer value: (game deductFrom: (aDictionary at: 'household')) ].
 	type = 'gmUndoDeduction' ifTrue: [
-		^ answer value: (game undoDeductionOf: (aDictionary at: 'household')) ]
+		^ answer value: (game undoDeductionOf: (aDictionary at: 'household')) ].
+	type = 'gmTransfer' ifTrue: [
+		^ answer value: (game
+				   transfer: (aDictionary at: 'units')
+				   from: (aDictionary at: 'from')
+				   to: (aDictionary at: 'to')) ].
+	type = 'gmUndoTransfer' ifTrue: [
+		^ answer value: (game undoTransfer: (aDictionary at: 'number')) ]
 ]
 
 { #category : 'as yet unclassified' }

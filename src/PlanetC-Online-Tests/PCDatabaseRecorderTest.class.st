@@ -282,6 +282,48 @@ PCDatabaseRecorderTest >> testSavingErrorsAreShownWithoutAWindow [
 ]
 
 { #category : 'tests' }
+PCDatabaseRecorderTest >> testTransfersAreSavedWithTheRoundOnScreen [
+	"A transfer before a round is saved goes with its rows; one on the results of a saved round is saved at once with the stocks of both families, and its undo removes it and gives the stocks back"
+
+	| alice bob alicesStockOfRound1 sql |
+	self startGameWith: #( 'alice' 'bob' ).
+	alice := game cormasModel households asArray indexOf:
+		         (self householdOf: 'alice').
+	bob := game cormasModel households asArray indexOf:
+		       (self householdOf: 'bob').
+	game transfer: 2 from: alice to: bob.
+	self playRound.
+	game
+		transfer: 1 from: bob to: alice;
+		transfer: 5 from: alice to: bob.
+	game undoTransfer: game transfers last number.
+	"The driver may send a statement twice"
+	recorder transferAdded: game transfers last of: game.
+	alicesStockOfRound1 := (self householdOf: 'alice') stock.
+	self
+		proceedTo: 'regenerated';
+		proceedTo: 'rangerDone';
+		playRound.
+
+	sql := 'SELECT r.number, p.name, s.stock FROM family_stocks s JOIN rounds r ON r.id = s.round_id JOIN players p ON p.id = s.player_id WHERE p.name = ''alice'' ORDER BY r.number'.
+	self
+		assert: (self rows: sql) equals: {
+				{
+					1.
+					'alice'.
+					alicesStockOfRound1 }.
+				{
+					2.
+					'alice'.
+					(self householdOf: 'alice') stock } };
+		assert: (self rows:
+					 'SELECT r.number, g.name, c.name, t.units FROM transfers t JOIN rounds r ON r.id = t.round_id JOIN players g ON g.id = t.giver_id JOIN players c ON c.id = t.receiver_id ORDER BY t.number')
+		equals: {
+				{ 1. 'alice'. 'bob'. 2 }.
+				{ 1. 'bob'. 'alice'. 1 } }
+]
+
+{ #category : 'tests' }
 PCDatabaseRecorderTest >> testTwoProcessesSaveEachStatementOnceInOrder [
 	"The process of the saver and the one that closes the game both save what is pending"
 

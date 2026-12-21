@@ -169,6 +169,89 @@ PCGameTest >> testBackstageFollowsWhoSentAndCorrectsMovesButDoesNotMoveTheGameFo
 ]
 
 { #category : 'tests' }
+PCGameTest >> testBackstageTransfersBetweenFamiliesAndBothFamiliesLearnIt [
+	"Only backstage transfers units of biomass from one family to another, during a turn or on the results, and undoes any transfer. Both phones learn it at once, and the stocks include it"
+
+	| alicePhone bobPhone indexOf send lastStateOf result |
+	self startGameWith: #( 'alice' 'bob' ).
+	alicePhone := self connect: 'alice' from: 'phone 1'.
+	bobPhone := self connect: 'bob' from: 'phone 2'.
+	self
+		connectGameMaster;
+		connectBackstage.
+	indexOf := [ :name |
+	           game cormasModel households asArray indexOf:
+		           (self householdOf: name) ].
+	send := [ :pageName :associations |
+		        server
+			        handleData: associations asDictionary
+			        forClient: (self clientNamed: pageName) ].
+	lastStateOf := [ :phone |
+		               phone messages reverse detect: [ :each |
+			               (each at: 'type' ifAbsent: [ '' ]) = 'state' ] ].
+	game proceed: 60.
+	self waitForPhase: 'householdsTurn'.
+
+	send value: '[GM]' value: {
+			('type' -> 'gmTransfer').
+			('from' -> (indexOf value: 'alice')).
+			('to' -> (indexOf value: 'bob')).
+			('units' -> 3) }.
+	send value: '[Backstage]' value: {
+			('type' -> 'gmTransfer').
+			('from' -> (indexOf value: 'alice')).
+			('to' -> (indexOf value: 'alice')).
+			('units' -> 3) }.
+	self assert:
+		((lastStateOf value: alicePhone) at: 'transfers') isEmpty.
+
+	send value: '[Backstage]' value: {
+			('type' -> 'gmTransfer').
+			('from' -> (indexOf value: 'alice')).
+			('to' -> (indexOf value: 'bob')).
+			('units' -> 3) }.
+	send value: '[Backstage]' value: {
+			('type' -> 'gmTransfer').
+			('from' -> (indexOf value: 'bob')).
+			('to' -> (indexOf value: 'alice')).
+			('units' -> 1) }.
+	send value: '[Backstage]' value: {
+			('type' -> 'gmUndoTransfer').
+			('number'
+			 ->
+			 (((lastStateOf value: bobPhone) at: 'transfers') last at: 'number')) }.
+	{
+		alicePhone.
+		bobPhone } do: [ :phone |
+			| transfer |
+			transfer := ((lastStateOf value: phone) at: 'transfers') first.
+			self
+				assert: ((lastStateOf value: phone) at: 'transfers') size
+				equals: 1;
+				assert: (transfer at: 'giver') equals: 'alice';
+				assert: (transfer at: 'receiver') equals: 'bob';
+				assert: (transfer at: 'units') equals: 3 ].
+
+	#( 'alice' 'bob' ) withIndexDo: [ :name :i |
+			send value: name value: {
+					('type' -> 'move').
+					('harvesterCells' -> { i }) } ].
+	self waitForPhase: 'householdsDone'.
+	self proceedTo: 'ready'.
+	result := (lastStateOf value: alicePhone) at: 'roundResult'.
+	self
+		assert: (result at: 'stock')
+		equals:
+		(result at: 'total') - (self householdOf: 'alice') harvesters size
+		- 3.
+	result := (lastStateOf value: bobPhone) at: 'roundResult'.
+	self
+		assert: (result at: 'stock')
+		equals:
+		(result at: 'total') - (self householdOf: 'bob') harvesters size + 3
+]
+
+{ #category : 'tests' }
 PCGameTest >> testChoicesSentWhenTheTimeIsOverAreAccepted [
 
 	self startGameWith: #( 'alice' ).
@@ -379,7 +462,7 @@ PCGameTest >> testOnlyBackstageCorrectsTheProtectedCellsAfterTheParkManagersTurn
 PCGameTest >> testRoundsAreSavedByTheRecorderOfTheGame [
 	"A deduction on the results of a saved round changes its line of the stocks"
 
-	| folder |
+	| folder rows columns |
 	folder := FileSystem memory root.
 	game recorder: (PCDataCollector new
 			 folder: folder;
@@ -391,15 +474,15 @@ PCGameTest >> testRoundsAreSavedByTheRecorderOfTheGame [
 	self
 		assert: (folder / 'cell_states.csv') contents lines size
 		equals: model cells size + 1.
+	rows := (folder / 'family_stocks.csv') contents lines collect: [
+		        :each | each splitOn: $, ].
+	columns := #( 'stock' 'deducted' ) collect: [ :each |
+		           rows first indexOf: each ].
 	self
-		assert:
-			((folder / 'family_stocks.csv') contents lines collect: [ :each |
-				 ((each splitOn: $,) last: 2) asArray ])
+		assert: (columns collect: [ :each | rows second at: each ])
 		equals: {
-				#( 'stock' 'deducted' ).
-				{
-					(self householdOf: 'alice') stock printString.
-					'1' } }
+				(self householdOf: 'alice') stock printString.
+				'1' }
 ]
 
 { #category : 'tests' }

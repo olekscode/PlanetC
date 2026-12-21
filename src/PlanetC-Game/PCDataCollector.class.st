@@ -22,6 +22,7 @@ A recorder of a game answers these messages:
 - `gameMasterMoved:` gives the harvesters the game master has just moved.
 - `saveRound:of:` records a round that has just been calculated.
 - `deductionsOf:changedBy:inRound:of:` changes the stocks of a family in a round already saved, when the game master deducts or undoes a deduction on its results.
+- `transferAdded:of:` and `transferRemoved:of:` change the stocks of both families in a round already saved, when the game master transfers or undoes a transfer on its results. The stocks keep the units transferred in each round, not the transfers themselves.
 
 Another recorder is given to a game before it starts:
 
@@ -48,9 +49,26 @@ Class {
 	#tag : 'Data'
 }
 
-{ #category : 'recording' }
-PCDataCollector >> deductionsOf: aHousehold changedBy: units inRound: round of: aGame [
-	"Rewrite the stocks of the family in the saved round of the deductions and in the saved rounds after it"
+{ #category : 'private' }
+PCDataCollector >> changeStocksBy: aTransfer times: aSign of: aGame [
+
+	{
+		aTransfer giver.
+		aTransfer receiver } do: [ :family |
+			| units |
+			units := (aTransfer unitsFor: family) * aSign.
+			self
+				changeStocksOf: family
+				fromRound: aTransfer round
+				by: units
+				counting: units
+				in: 'transferred'
+				of: aGame ]
+]
+
+{ #category : 'private' }
+PCDataCollector >> changeStocksOf: aHousehold fromRound: round by: stockChange counting: units in: columnName of: aGame [
+	"Add stockChange to the stocks of the family in the saved round and in the saved rounds after it, and units to the column of the round"
 
 	| file family lines keys rows |
 	file := folder / 'family_stocks.csv'.
@@ -68,11 +86,24 @@ PCDataCollector >> deductionsOf: aHousehold changedBy: units inRound: round of: 
 					 (row at: 'session_id') = sessionId and: [
 							 (row at: 'family') = family and: [
 								 (row at: 'round_id') asInteger >= round ] ] ] ]) do: [ :row |
-			row at: 'stock' put: (row at: 'stock') asInteger - units.
+			row at: 'stock' put: (row at: 'stock') asInteger + stockChange.
 			(row at: 'round_id') asInteger = round ifTrue: [
-				row at: 'deducted' put: (row at: 'deducted') asInteger + units ] ].
+				row at: columnName put: (row at: columnName) asInteger + units ] ].
 	file ensureDelete.
 	self write: rows to: 'family_stocks'
+]
+
+{ #category : 'recording' }
+PCDataCollector >> deductionsOf: aHousehold changedBy: units inRound: round of: aGame [
+	"Rewrite the stocks of the family in the saved round of the deductions and in the saved rounds after it"
+
+	self
+		changeStocksOf: aHousehold
+		fromRound: round
+		by: units negated
+		counting: units
+		in: 'deducted'
+		of: aGame
 ]
 
 { #category : 'accessing' }
@@ -160,7 +191,8 @@ PCDataCollector >> saveFamilyStocks: round of: aGame [
 							 ('round_id' -> round).
 							 ('family' -> f).
 							 ('stock' -> family stock).
-							 ('deducted' -> (family deductionsIn: round)) } ])
+							 ('deducted' -> (family deductionsIn: round)).
+							 ('transferred' -> (family transferredIn: round)) } ])
 		to: 'family_stocks'
 ]
 
@@ -227,6 +259,20 @@ PCDataCollector >> saveRoundResults: round of: aGame [
 { #category : 'accessing' }
 PCDataCollector >> sessionId [
 	^ sessionId
+]
+
+{ #category : 'recording' }
+PCDataCollector >> transferAdded: aTransfer of: aGame [
+	"Rewrite the stocks of both families in the saved round of the transfer and in the saved rounds after it"
+
+	self changeStocksBy: aTransfer times: 1 of: aGame
+]
+
+{ #category : 'recording' }
+PCDataCollector >> transferRemoved: aTransfer of: aGame [
+	"Rewrite the stocks of both families in the saved round of the undone transfer and in the saved rounds after it"
+
+	self changeStocksBy: aTransfer times: -1 of: aGame
 ]
 
 { #category : 'writing' }
