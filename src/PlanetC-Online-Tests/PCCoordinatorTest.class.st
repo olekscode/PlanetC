@@ -157,7 +157,7 @@ PCCoordinatorTest >> testAnAddressThatIsNotARunningGameLeadsToItsResultsOrHome [
 		        (self tokenOf: 'pierre.bommel' password: 'p1').
 	{
 		('/' , code asUppercase -> ('/data/' , code)).
-		('/' , code , '/gm' -> ('/data/' , code)).
+		('/' , code , '/host' -> ('/data/' , code)).
 		('/523/' -> '/data/523').
 		('/xb7k/projection' -> '/?code=xb7k').
 		('/XB7K' -> '/?code=xb7k') } do: [ :each |
@@ -272,7 +272,7 @@ PCCoordinatorTest >> testLoginGivesTheOpenGames [
 	self assert: (answer at: 'games') size equals: 1.
 	self assert: (game at: 'organisation') equals: 'Lycée Sainte-Anne'.
 	self assert:
-		((game at: 'gameMasterPage') beginsWith: code , '/gm#token=').
+		((game at: 'gameMasterPage') beginsWith: code , '/host#token=').
 	self assert:
 		((game at: 'projection') beginsWith: code , '/projection#token=')
 ]

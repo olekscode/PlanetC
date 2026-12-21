@@ -192,6 +192,12 @@ PCGameServer >> game: anObject [
 	game := anObject
 ]
 
+{ #category : 'accessing' }
+PCGameServer >> gameMasterPath [
+
+	^ '/host'
+]
+
 { #category : 'as yet unclassified' }
 PCGameServer >> handleData: aDictionary forClient: aClient [
 	| type |
@@ -355,7 +361,12 @@ PCGameServer >> serveOn: aPortNumber [
 	dispatcher
 		map: '/ws'
 		to: [ :request :response | wsDelegate handleRequest: request ].
-	self class mapPagesAt: #( '/' '/gm' '/projection' ) on: dispatcher.
+	self class
+		mapPagesAt: {
+				'/'.
+				self gameMasterPath.
+				'/projection' }
+		on: dispatcher.
 
 	"A phone opens several connections while it loads its page, and Zinc refuses them above 32. Each connection takes 3 places in the table of the virtual machine, which starts with 256: a connection beyond them fails"
 	Smalltalk vm maxExternalSemaphoresSilently: 1024.

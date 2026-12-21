@@ -138,7 +138,7 @@ PCCoordinator >> createGame: aRequest [
 	code ifEmpty: [ ^ self json: Dictionary new status: 503 ].
 	^ self
 		  json: { ('address' -> (self
-				    address: 'gm'
+				    address: 'host'
 				    ofGame: code
 				    token: (fields at: 'token')
 				    identity: {
@@ -319,7 +319,7 @@ PCCoordinator >> openGamesOf: aGameMaster [
 						    ('creator' -> each sixth).
 						    ('isTest' -> (each at: 7)).
 						    ('gameMasterPage' -> (self
-							      address: 'gm'
+							      address: 'host'
 							      ofGame: each first
 							      token: token
 							      identity: identity)).
