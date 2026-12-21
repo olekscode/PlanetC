@@ -11,7 +11,8 @@ Class {
 		'session',
 		'turnSeconds',
 		'previousSessions',
-		'sessionStartedAt'
+		'sessionStartedAt',
+		'cellsProtectedByParkManager'
 	],
 	#category : 'PlanetC-Game',
 	#package : 'PlanetC-Game'
@@ -27,12 +28,14 @@ PCGame >> allRequiredActionsSubmitted [
 
 { #category : 'game flow' }
 PCGame >> beginNextRound [
+
 	self cormasModel updateEnvironment.
+	cellsProtectedByParkManager := Set new.
 	server broadcast: (Dictionary new
-		at: 'type' put: 'round';
-		at: 'round' put: self cormasModel currentStep;
-		at: 'maxRounds' put: self cormasModel maxSteps;
-		yourself).
+			 at: 'type' put: 'round';
+			 at: 'round' put: self cormasModel currentStep;
+			 at: 'maxRounds' put: self cormasModel maxSteps;
+			 yourself).
 	self broadcastState
 ]
 
@@ -188,6 +191,15 @@ PCGame >> changeMove: cellIds ofHousehold: index [
 ]
 
 { #category : 'game flow' }
+PCGame >> correctProtection: cellIds [
+	"The game master's correction of the park manager's choice, after their turn"
+
+	self phase = 'rangerDone' ifFalse: [ ^ 'notReady' ].
+	self showProtection: cellIds.
+	^ 'ok'
+]
+
+{ #category : 'game flow' }
 PCGame >> finish [
 	| model |
 	model := self cormasModel.
@@ -223,6 +235,7 @@ PCGame >> householdsWithPlayer [
 
 { #category : 'initialization' }
 PCGame >> initialize [
+
 	super initialize.
 	finished := false.
 	turnSeconds := 0.
@@ -230,15 +243,22 @@ PCGame >> initialize [
 	recorder := PCDataCollector new.
 	rangerRounds := OrderedCollection new.
 	householdsWithMove := Set new.
+	cellsProtectedByParkManager := Set new.
 	server := PCGameServer new.
 	server game: self
-
 ]
 
 { #category : 'game flow' }
 PCGame >> isLastRound [
 	^ self cormasModel currentStep > self cormasModel maxSteps
 
+]
+
+{ #category : 'testing' }
+PCGame >> isProtectionChangedByGameMasterAt: cellId [
+
+	^ (self cormasModel cells at: cellId) isProtected
+	  ~= (cellsProtectedByParkManager includes: cellId)
 ]
 
 { #category : 'broadcast' }
@@ -335,12 +355,11 @@ PCGame >> proceed: seconds [
 
 { #category : 'game flow' }
 PCGame >> protect: cellIds [
-	self cormasModel currentStep = 1 ifTrue: [ ^ self ].
-	self cormasModel rangers first protect: cellIds.
-	self refreshCormasUI.
-	self broadcastProtection.
-	server publishState.
+	"The park manager's choice"
 
+	self cormasModel currentStep = 1 ifTrue: [ ^ self ].
+	cellsProtectedByParkManager := cellIds asSet.
+	self showProtection: cellIds
 ]
 
 { #category : 'accessing' }
@@ -484,6 +503,15 @@ PCGame >> sessionResults [
 		at: 'ranger' put: rangerRounds asArray;
 		yourself
 
+]
+
+{ #category : 'game flow' }
+PCGame >> showProtection: cellIds [
+
+	self cormasModel rangers first protect: cellIds.
+	self refreshCormasUI.
+	self broadcastProtection.
+	server publishState
 ]
 
 { #category : 'initialization' }

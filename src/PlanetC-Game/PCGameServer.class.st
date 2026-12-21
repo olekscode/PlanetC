@@ -88,12 +88,12 @@ PCGameServer >> acceptedMessage [
 
 { #category : 'testing' }
 PCGameServer >> accepts: aType from: aClient [
-	"Only the host page moves the game forward, and only backstage corrects the moves. Both, and the projection, ask for the players"
+	"Only the host page moves the game forward, and only backstage corrects the moves and the protected cells. Both, and the projection, ask for the players"
 
 	aType = 'gmPlayers' ifTrue: [
 		^ aClient role = PCGameMasterRole or: [ self isProjection: aClient ] ].
 	aClient role = PCGameMasterRole ifFalse: [ ^ false ].
-	^ aClient name = (aType = 'gmMove'
+	^ aClient name = ((#( 'gmMove' 'gmProtect' ) includes: aType)
 		   ifTrue: [ '[Backstage]' ]
 		   ifFalse: [ '[GM]' ])
 ]
@@ -318,7 +318,9 @@ PCGameServer >> handleGameMasterRequest: aDictionary from: aClient [
 	type = 'gmMove' ifTrue: [
 			^ answer value: (game
 					   changeMove: (aDictionary at: 'harvesterCells')
-					   ofHousehold: (aDictionary at: 'household')) ]
+					   ofHousehold: (aDictionary at: 'household')) ].
+	type = 'gmProtect' ifTrue: [
+		^ answer value: (game correctProtection: (aDictionary at: 'cells')) ]
 ]
 
 { #category : 'as yet unclassified' }

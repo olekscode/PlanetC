@@ -82,9 +82,16 @@ PCDatabaseRecorderTest >> tearDown [
 ]
 
 { #category : 'tests' }
-PCDatabaseRecorderTest >> testHarvestersMovedByTheGameMasterAreMarked [
+PCDatabaseRecorderTest >> testCorrectionsOfTheGameMasterAreMarked [
+
 	| alice |
 	self startGameWith: #( 'alice' ).
+	self
+		playRound;
+		proceedTo: 'regenerated';
+		proceedTo: 'rangerDone'.
+	game protect: #( 1 2 ).
+	game correctProtection: #( 2 3 ).
 	self proceedTo: 'householdsDone'.
 	alice := self householdOf: 'alice'.
 	game move: #( 1 4 ) for: alice.
@@ -92,8 +99,13 @@ PCDatabaseRecorderTest >> testHarvestersMovedByTheGameMasterAreMarked [
 	self proceedTo: 'ready'.
 
 	self
-		assert: (self rows: 'SELECT number, cell, moved_by_game_master FROM harvesters WHERE cell IS NOT NULL ORDER BY number')
-		equals: #( #( 1 1 false ) #( 2 5 true ) )
+		assert: (self rows:
+				 'SELECT h.number, h.cell, h.moved_by_game_master FROM harvesters h JOIN rounds r ON r.id = h.round_id WHERE r.number = 2 AND h.cell IS NOT NULL ORDER BY h.number')
+		equals: #( #( 1 1 false ) #( 2 5 true ) ).
+	self
+		assert: (self rows:
+				 'SELECT c.cell, c.is_protected, c.protection_changed_by_game_master FROM cell_states c JOIN rounds r ON r.id = c.round_id WHERE r.number = 2 AND (c.is_protected OR c.protection_changed_by_game_master) ORDER BY c.cell')
+		equals: #( #( 1 false true ) #( 2 true false ) #( 3 true true ) )
 ]
 
 { #category : 'tests' }

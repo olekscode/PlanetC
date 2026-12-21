@@ -273,6 +273,53 @@ PCGameTest >> testGameOverSendsThePlayersAwayAndOpensANewGame [
 ]
 
 { #category : 'tests' }
+PCGameTest >> testOnlyBackstageCorrectsTheProtectedCellsAfterTheParkManagersTurn [
+	"Backstage corrects the park manager's cells between the park manager's turn and the families' turn, and every phone sees the correction"
+
+	| phone backstage correct protectedCells lastProtection |
+	self startGameWith: #( 'alice' ).
+	phone := self connect: 'alice' from: 'phone 1'.
+	backstage := CMFakeWebSocket new.
+	{
+		{
+			('type' -> 'bonjour').
+			('name' -> '[Backstage]').
+			('gameMaster' -> true) }.
+		{ ('type' -> 'gmLogin') } } do: [ :each |
+		backstage receive: each asDictionary ].
+	server handleWebSocket: backstage.
+	self connectGameMaster.
+	correct := [ :cells :pageName |
+		           server
+			           handleData: {
+					           ('type' -> 'gmProtect').
+					           ('cells' -> cells) } asDictionary
+			           forClient: (self clientNamed: pageName) ].
+	protectedCells := [
+		                  (1 to: model cells size) select: [ :each |
+			                  (model cells at: each) isProtected ] ].
+	self
+		playRound;
+		proceedTo: 'regenerated';
+		proceedTo: 'rangerDone'.
+	game protect: #( 1 2 ).
+
+	correct value: #( 5 ) value: '[GM]'.
+	self assert: protectedCells value asArray equals: #( 1 2 ).
+	correct value: #( 2 3 ) value: '[Backstage]'.
+	self assert: protectedCells value asArray equals: #( 2 3 ).
+	lastProtection := (phone messages select: [ :each |
+		                   (each at: 'type' ifAbsent: [ '' ]) = 'protection' ])
+		                  last.
+	self
+		assert: (lastProtection at: 'values') asArray
+		equals: (model cells collect: #isProtected) asArray.
+	self proceedTo: 'householdsDone'.
+	correct value: #( 4 ) value: '[Backstage]'.
+	self assert: protectedCells value asArray equals: #( 2 3 )
+]
+
+{ #category : 'tests' }
 PCGameTest >> testProjectionOpenedLaterShowsWhatTheGameMasterShows [
 
 	| shown projection |

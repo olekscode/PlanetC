@@ -197,6 +197,8 @@ CREATE TABLE IF NOT EXISTS cell_states (
 	newborns integer NOT NULL,
 	PRIMARY KEY (round_id, cell));
 
+ALTER TABLE cell_states ADD COLUMN IF NOT EXISTS protection_changed_by_game_master boolean NOT NULL DEFAULT false;
+
 CREATE TABLE IF NOT EXISTS harvesters (
 	round_id integer NOT NULL REFERENCES rounds,
 	player_id integer NOT NULL REFERENCES players,

@@ -57,13 +57,14 @@ Class {
 }
 
 { #category : 'sql' }
-PCDatabaseRecorder >> cellRowsOf: aModel [
+PCDatabaseRecorder >> cellRowsOf: aGame [
 
-	^ aModel cells withIndexCollect: [ :cell :id |
+	^ aGame cormasModel cells withIndexCollect: [ :cell :id |
 			  {
 				  id.
 				  cell biomassLevel.
 				  cell isProtected.
+				  (aGame isProtectionChangedByGameMasterAt: id).
 				  cell nbNewBorns } ]
 ]
 
@@ -254,7 +255,7 @@ PCDatabaseRecorder >> sqlForRound: round of: aGame [
 				<< ')' ].
 		s
 			<< ', new_cells AS (';
-			<< (self insertInto: 'cell_states (round_id, cell, biomass, is_protected, newborns)' select: 'v.*' from: (self cellRowsOf: model) as: 'v(cell, biomass, is_protected, newborns)');
+			<< (self insertInto: 'cell_states (round_id, cell, biomass, is_protected, protection_changed_by_game_master, newborns)' select: 'v.*' from: (self cellRowsOf: aGame) as: 'v(cell, biomass, is_protected, protection_changed_by_game_master, newborns)');
 			<< '), new_harvesters AS (';
 			<< (self insertInto: 'harvesters (round_id, player_id, number, cell, biomass, moved_by_game_master)' select: 'p.id, v.number, v.cell::integer, v.biomass, v.moved' from: (self harvesterRowsOf: aGame) as: 'v(name, number, cell, biomass, moved)');
 			<< players;
