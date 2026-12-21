@@ -118,6 +118,18 @@ PCHousehold >> stock [
 ]
 
 { #category : 'accessing' }
+PCHousehold >> stockAfterRound: aRound [
+	"The stock saved at the end of aRound: what was harvested and eaten until then, and the deductions and transfers of the rounds up to aRound"
+
+	^ ((gains first: aRound) inject: 0 into: [ :sum :each | sum + each ])
+	  - (aRound * harvesters size)
+	  - (self deductions count: [ :each | each <= aRound ])
+	  +
+		  ((self transfers select: [ :each | each round <= aRound ]) sum: [
+			   :each | each unitsFor: self ])
+]
+
+{ #category : 'accessing' }
 PCHousehold >> tile [
 
 	^ tile

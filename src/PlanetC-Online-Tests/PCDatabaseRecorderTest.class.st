@@ -121,6 +121,12 @@ PCDatabaseRecorderTest >> testDeductionsAreSavedWithTheRoundOnScreen [
 		deductFrom: 1;
 		deductFrom: 1;
 		undoDeductionOf: 1.
+	"The driver may send a statement twice"
+	recorder
+		deductionsOf: alice
+		changedBy: 1
+		inRound: 1
+		of: game.
 	stockOfRound1 := alice stock.
 	self
 		proceedTo: 'regenerated';

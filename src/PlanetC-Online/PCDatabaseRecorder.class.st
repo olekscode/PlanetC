@@ -83,17 +83,27 @@ PCDatabaseRecorder >> closeGame [
 
 { #category : 'recording' }
 PCDatabaseRecorder >> deductionsOf: aHousehold changedBy: units inRound: round of: aGame [
-	"Change at once the saved round of the deductions, and the stocks of the saved rounds after it"
+	"Set the stock and the deductions of the family in the saved round of the deductions and in the saved rounds after it to those of the game, so that saving it twice changes nothing"
 
-	saver save:
-		('UPDATE family_stocks s SET stock = s.stock - {1}, deducted = s.deducted + CASE WHEN r.number = {2} THEN {1} ELSE 0 END FROM rounds r, players p WHERE r.id = s.round_id AND p.id = s.player_id AND r.game_id = {3} AND r.session = {4} AND r.number >= {2} AND p.name = {5}'
-			 format: ({
-					  units.
-					  round.
-					  gameId.
-					  session.
-					  (aGame server nameFor: aHousehold) } collect: [ :each |
-					  self literal: each ]))
+	| rows |
+	rows := (round to: aGame cormasModel currentStep - 1) collect: [
+			        :each |
+			        {
+				        each.
+				        (aHousehold stockAfterRound: each).
+				        (aHousehold deductionsIn: each) } ].
+	saver save: (String streamContents: [ :s |
+				 s
+					 <<
+						 'UPDATE family_stocks s SET stock = v.stock, deducted = v.deducted FROM rounds r, players p, (VALUES ';
+					 << (self values: rows);
+					 <<
+						 ') AS v(number, stock, deducted) WHERE r.id = s.round_id AND p.id = s.player_id AND r.game_id = ';
+					 print: gameId;
+					 << ' AND r.session = ';
+					 print: session;
+					 << ' AND r.number = v.number AND p.name = ';
+					 << (self literal: (aGame server nameFor: aHousehold)) ])
 ]
 
 { #category : 'accessing' }
