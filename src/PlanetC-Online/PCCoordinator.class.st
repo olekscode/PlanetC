@@ -3,11 +3,11 @@ I am the home page of Planet C online, where game masters log in, create a game 
 
 ## Responsibility:
 
-- I serve the home page from the pages folder (`PCGameServer class>>pagesFolder:`) at `/home`, and answer its requests with JSON: `/login` and `/open-games` give a token and the open games of the game master (all of them for an administrator), `/games` creates a game and gives the address of its page.
+- I serve the home page from the pages folder (`PCGameServer class>>pagesFolder:`) at `/`, and answer its requests with JSON: `/app/login` and `/app/open-games` give a token and the open games of the game master (all of them for an administrator), `/app/games` creates a game and gives the address of its page.
 - I serve the dashboard of all the games from the same folder at `/dashboard`. Its data come from another program, the data API (`planetc-data`).
-- I show the status of the server to any logged-in game master, at `/status`, and run a full test when its form is sent. This page has its own login form, so that it works when the pages folder is broken. For its browser check, a logged-in game master downloads 100 KB many times from `/speed`, and gets the messages of a WebSocket sent back at `/echo`.
+- I show the status of the server to any logged-in game master, at `/status`, and run a full test when its form is sent. This page has its own login form, so that it works when the pages folder is broken. For its browser check, a logged-in game master downloads 100 KB many times from `/app/speed`, and gets the messages of a WebSocket sent back at `/app/echo`.
 - I create a game: I store it in the database with a new code, choose a free port, write its settings file, start it through my launcher and wait until it answers. The address of its page has the token after the `#`.
-- I write `games.map`, the code and port of each running game, which Apache reads as a `RewriteMap` to pass `/g/<code>/` on to the game.
+- I write `games.map`, the code and port of each running game, which Apache reads as a `RewriteMap` to pass `/<code>/` on to the game. Apache passes on to me the address of a game that is not running: a game that is over, or a game of the original app given by its number, goes to its results at `/data/`; any other address goes to the home page, `/?code=<code>`, which says that no game has this code.
 
 ## Collaborators:
 
@@ -92,7 +92,6 @@ PCCoordinator >> address: aPage ofGame: aCode token: aToken identity: anArray [
 
 	^ String streamContents: [ :stream |
 			  stream
-				  nextPutAll: 'g/';
 				  nextPutAll: aCode;
 				  nextPut: $/;
 				  nextPutAll: aPage;
@@ -106,6 +105,17 @@ PCCoordinator >> address: aPage ofGame: aCode token: aToken identity: anArray [
 							  nextPutAll: key;
 							  nextPut: $=;
 							  nextPutAll: value urlEncoded ] ]
+]
+
+{ #category : 'pages' }
+PCCoordinator >> answer: aRequest with: aDispatcher [
+	"Answer my page or request at the address of aRequest. Any other address is one where no game runs"
+
+	| response |
+	response := aDispatcher handleRequest: aRequest.
+	^ response code = 404
+		  ifTrue: [ self redirectFromGameAddress: aRequest ]
+		  ifFalse: [ response ]
 ]
 
 { #category : 'accessing' }
@@ -328,6 +338,18 @@ PCCoordinator >> ports [
 	^ ports
 ]
 
+{ #category : 'pages' }
+PCCoordinator >> redirectFromGameAddress: aRequest [
+	"Apache passes on to me the address of a game that is not running. A game of the original app, given by its number, and a game that is over go to their results; any other address goes to the home page, which then says that no game has this code"
+
+	| name |
+	name := aRequest uri segments first asLowercase.
+	^ ZnResponse redirect: ((name isAllDigits or: [
+			    mutex critical: [ database hasGameCode: name ] ])
+			   ifTrue: [ '/data/' , name ]
+			   ifFalse: [ '/?code=' , name urlEncoded ])
+]
+
 { #category : 'accessing' }
 PCCoordinator >> release [
 
@@ -457,7 +479,8 @@ PCCoordinator >> startOn: aPortNumber [
 		map: '/app/speed' to: [ :request :response | self speed: request ].
 	server := (ZnServer on: aPortNumber)
 		          bindingAddress: NetNameResolver loopBackAddress;
-		          delegate: dispatcher;
+		          delegate: (ZnValueDelegate with: [ :request |
+					           self answer: request with: dispatcher ]);
 		          start;
 		          yourself.
 	self startGamesLeftRunning

@@ -37,8 +37,8 @@ PCCoordinatorTest >> createGameWith: aToken isTest: aBoolean [
 			            ('gameType' -> 'Public').
 			            ('isTest' -> aBoolean printString) } asDictionary.
 	self assert: response code equals: 200.
-	^ (((STONJSON fromString: response contents) at: 'address')
-		   copyAfter: $/) copyUpTo: $/
+	^ ((STONJSON fromString: response contents) at: 'address') copyUpTo:
+		  $/
 ]
 
 { #category : 'running' }
@@ -149,6 +149,30 @@ PCCoordinatorTest >> tearDown [
 ]
 
 { #category : 'tests' }
+PCCoordinatorTest >> testAnAddressThatIsNotARunningGameLeadsToItsResultsOrHome [
+	"Apache passes on to me the address of a game only when the game is not running"
+
+	| code |
+	code := self createGameWith:
+		        (self tokenOf: 'pierre.bommel' password: 'p1').
+	{
+		('/' , code asUppercase -> ('/data/' , code)).
+		('/' , code , '/gm' -> ('/data/' , code)).
+		('/523/' -> '/data/523').
+		('/xb7k/projection' -> '/?code=xb7k').
+		('/XB7K' -> '/?code=xb7k') } do: [ :each |
+			| response |
+			response := ZnClient new
+				            beOneShot;
+				            followRedirects: false;
+				            enforceHttpSuccess: false;
+				            get: 'http://127.0.0.1:8750' , each key;
+				            response.
+			self assert: response isRedirect description: each key.
+			self assert: response location equals: each value ]
+]
+
+{ #category : 'tests' }
 PCCoordinatorTest >> testCodesAreEasyToReadAndStartWithALetter [
 	"A code that starts with a letter is never the number of a game of the original app"
 
@@ -248,9 +272,9 @@ PCCoordinatorTest >> testLoginGivesTheOpenGames [
 	self assert: (answer at: 'games') size equals: 1.
 	self assert: (game at: 'organisation') equals: 'Lycée Sainte-Anne'.
 	self assert:
-		((game at: 'gameMasterPage') beginsWith: 'g/' , code , '/gm#token=').
-	self assert: ((game at: 'projection') beginsWith:
-			 'g/' , code , '/projection#token=')
+		((game at: 'gameMasterPage') beginsWith: code , '/gm#token=').
+	self assert:
+		((game at: 'projection') beginsWith: code , '/projection#token=')
 ]
 
 { #category : 'tests' }
