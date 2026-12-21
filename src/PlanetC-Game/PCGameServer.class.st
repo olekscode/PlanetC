@@ -185,6 +185,25 @@ PCGameServer >> enlargeSendBuffer [
 ]
 
 { #category : 'accessing' }
+PCGameServer >> entryMessage [
+	"What a phone learns before it says who plays on it: whether the game is running, and who can then come back to it"
+
+	| isRunning |
+	isRunning := game isInLobby not.
+	^ Dictionary new
+		  at: 'isRunning' put: isRunning;
+		  at: 'players' put: (isRunning
+				   ifTrue: [
+					   self playersInGame collect: [ :each |
+							   Dictionary new
+								   at: 'name' put: each name;
+								   at: 'connected' put: each isConnected;
+								   yourself ] ]
+				   ifFalse: [ #(  ) ]);
+		  yourself
+]
+
+{ #category : 'accessing' }
 PCGameServer >> game [
 
 	^ game
@@ -342,6 +361,14 @@ PCGameServer >> players [
 		  self gameMasterPages includes: each name ]
 ]
 
+{ #category : 'accessing' }
+PCGameServer >> playersInGame [
+	"Those who have a role, by name"
+
+	^ (self players select: [ :each | each hasRole ]) asArray sorted: [ :a :b |
+		  a name asLowercase <= b name asLowercase ]
+]
+
 { #category : 'as yet unclassified' }
 PCGameServer >> playersOf: aRole [
 	^ self clients select: [ :c | c role = aRole ]
@@ -349,9 +376,12 @@ PCGameServer >> playersOf: aRole [
 
 { #category : 'as yet unclassified' }
 PCGameServer >> refuses: aClient [
+	"A page that is not of the game master under one of their names, and, once the game has started, anyone who is not in it: a player comes back under their name"
 
-	^ (self gameMasterPages includes: aClient name) and: [
-		  (aClient handshake at: 'gameMaster' ifAbsent: [ false ]) ~= true ]
+	(self gameMasterPages includes: aClient name) ifTrue: [
+		^ (aClient handshake at: 'gameMaster' ifAbsent: [ false ]) ~= true ].
+	^ game isInLobby not and: [
+		  self playersInGame noneSatisfy: [ :each | each name = aClient name ] ]
 ]
 
 { #category : 'accessing' }
@@ -369,6 +399,11 @@ PCGameServer >> serveOn: aPortNumber [
 	dispatcher
 		map: '/ws'
 		to: [ :request :response | wsDelegate handleRequest: request ].
+	dispatcher map: '/players' to: [ :request :response |
+			response entity:
+				(ZnEntity json: (STONJSON toString: self entryMessage)).
+			response headers at: 'Cache-Control' put: 'no-store'.
+			response ].
 	self class
 		mapPagesAt: {
 				'/'.

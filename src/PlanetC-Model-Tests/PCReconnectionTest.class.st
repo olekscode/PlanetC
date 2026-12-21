@@ -11,6 +11,26 @@ PCReconnectionTest >> stateOf: aFakeWebSocket [
 ]
 
 { #category : 'tests' }
+PCReconnectionTest >> testARunningGameLetsInOnlyItsPlayersAndSaysWhoIsOnline [
+
+	| entry stranger |
+	self deny: (server entryMessage at: 'isRunning').
+	self startGameWith: #( 'bob' 'alice' ).
+	self connect: 'alice' from: 'phone 1'.
+	stranger := self connect: 'zoe' from: 'phone 2'.
+	self assert: stranger types equals: #( 'rejected' ).
+	entry := server entryMessage.
+	self assert: (entry at: 'isRunning').
+	self
+		assert: ((entry at: 'players') collect: [ :each |
+				 (each at: 'name') -> (each at: 'connected') ])
+		equals: {
+				('alice' -> true).
+				('bob' -> false).
+				('rita' -> false) }
+]
+
+{ #category : 'tests' }
 PCReconnectionTest >> testNameInUseIsRefusedInTheLobby [
 	| first second |
 	first := self connect: 'alice' from: 'phone 1'.
