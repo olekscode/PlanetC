@@ -75,13 +75,24 @@ PCReconnectionTest >> testRejoinAfterFinishGetsFinalResults [
 
 { #category : 'as yet unclassified' }
 PCReconnectionTest >> testRejoinAfterRoundGetsResult [
-	| result |
-	self startGameWith: #('alice' 'bob').
-	(self householdOf: 'alice') gains add: 4; add: 6.
+
+	| household result |
+	self startGameWith: #( 'alice' 'bob' ).
+	household := self householdOf: 'alice'.
+	household gains
+		add: 4;
+		add: 6.
+	self proceedTo: 'householdsDone'.
+	game changeMove: #( 0 7 ) ofHousehold: 1.
+	self proceedTo: 'ready'.
 	result := (self stateOf: (self join: 'alice')) at: 'roundResult'.
-	self assert: (result at: 'round') equals: 2.
-	self assert: (result at: 'gain') equals: 6.
-	self assert: (result at: 'total') equals: 10
+	self assert: (result at: 'round') equals: 3.
+	self assert: (result at: 'gain') equals: household gains last.
+	self assert: (result at: 'total') equals: 10 + household gains last.
+	self
+		assert: (((result at: 'harvesters') first: 2) collect: [ :each |
+				 each at: 'cell' ])
+		equals: #( 0 7 )
 ]
 
 { #category : 'as yet unclassified' }

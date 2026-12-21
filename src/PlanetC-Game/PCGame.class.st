@@ -170,6 +170,15 @@ PCGame >> catchUp: aClient [
 					, e messageText ]
 ]
 
+{ #category : 'results' }
+PCGame >> cellNumberOf: aHarvester [
+	"The number of its cell, or 0 when it is not placed"
+
+	^ aHarvester isSituated
+		  ifTrue: [ self cormasModel cells indexOf: aHarvester cell ]
+		  ifFalse: [ 0 ]
+]
+
 { #category : 'accessing' }
 PCGame >> changeMove: cellIds ofHousehold: index [
 
@@ -258,6 +267,7 @@ PCGame >> harvesterResultsFor: aHousehold [
 	^ aHousehold harvesters withIndexCollect: [ :harvester :index |
 		Dictionary new
 			at: 'name' put: 'H' , index printString;
+			at: 'cell' put: (self cellNumberOf: harvester);
 			at: 'gains' put: harvester gains asArray;
 			at: 'gain' put: (harvester gains ifEmpty: [ 0 ] ifNotEmpty: [ :g | g last ]);
 			at: 'total' put: harvester totalGain;
@@ -335,16 +345,11 @@ PCGame >> move: cellIds for: aHousehold [
 PCGame >> moves [
 	"The cell of each harvester of each family, or 0 when it is not placed, whether the family sent its move in the last turn of the families, and how many units were deducted from it"
 
-	| model |
-	model := self cormasModel.
-	^ model households asArray withIndexCollect: [ :household :index |
+	^ self cormasModel households asArray withIndexCollect: [ :household :index |
 		Dictionary new
 			at: 'index' put: index;
 			at: 'name' put: (server nameFor: household);
-			at: 'cells' put: (household harvesters collect: [ :harvester |
-				harvester isSituated
-					ifTrue: [ model cells indexOf: harvester cell ]
-					ifFalse: [ 0 ] ]);
+			at: 'cells' put: (household harvesters collect: [ :harvester | self cellNumberOf: harvester ]);
 			at: 'sent' put: (householdsWithMove includes: household);
 			at: 'deductions' put: household deductionCount;
 			yourself ]
