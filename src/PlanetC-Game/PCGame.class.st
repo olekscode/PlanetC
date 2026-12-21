@@ -253,7 +253,7 @@ PCGame >> move: cellIds for: aHousehold [
 
 { #category : 'broadcast' }
 PCGame >> moves [
-	"The cell of each harvester of each family, or 0 when it is not placed"
+	"The cell of each harvester of each family, or 0 when it is not placed, and whether the family sent its move in the last turn of the families"
 
 	| model |
 	model := self cormasModel.
@@ -265,6 +265,7 @@ PCGame >> moves [
 				harvester isSituated
 					ifTrue: [ model cells indexOf: harvester cell ]
 					ifFalse: [ 0 ] ]);
+			at: 'sent' put: (householdsWithMove includes: household);
 			yourself ]
 ]
 

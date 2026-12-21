@@ -58,7 +58,7 @@ PCPagesTest >> tearDown [
 { #category : 'tests' }
 PCPagesTest >> testServesThePagesOfTheFolder [
 
-	#( '/' '/host' '/projection' ) do: [ :each |
+	#( '/' '/host' '/backstage' '/projection' ) do: [ :each |
 		self assert: (self get: each) contents equals: 'the page' ].
 	self
 		assert: (self get: '/assets/app.js') contents

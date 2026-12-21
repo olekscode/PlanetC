@@ -319,6 +319,11 @@ PCCoordinator >> openGamesOf: aGameMaster [
 							      ofGame: each first
 							      token: token
 							      identity: identity)).
+						    ('backstage' -> (self
+							      address: 'backstage'
+							      ofGame: each first
+							      token: token
+							      identity: identity)).
 						    ('projection' -> (self
 							      address: 'projection'
 							      ofGame: each first

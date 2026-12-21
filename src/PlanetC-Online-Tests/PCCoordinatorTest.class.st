@@ -277,6 +277,8 @@ PCCoordinatorTest >> testLoginGivesTheOpenGames [
 	self assert:
 		((game at: 'gameMasterPage') beginsWith: code , '/host#token=').
 	self assert:
+		((game at: 'backstage') beginsWith: code , '/backstage#token=').
+	self assert:
 		((game at: 'projection') beginsWith: code , '/projection#token=')
 ]
 

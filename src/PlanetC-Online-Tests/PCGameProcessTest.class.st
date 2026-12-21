@@ -278,12 +278,10 @@ PCGameProcessTest >> testOnlyTheCreatorOrAnAdministratorActsAsTheGameMaster [
 		((self tokenOf: 'pierre.bommel' isAdmin: false) -> true).
 		((self tokenOf: 'oleksandr.zaitsev' isAdmin: true) -> true) } do: [
 			:each |
-			self
-				assert: (self connect: '[GM]' token: each key)
-				equals: each value.
-			self
-				assert: (self connect: '[Projection]' token: each key)
-				equals: each value ]
+			#( '[GM]' '[Projection]' '[Backstage]' ) do: [ :page |
+				self
+					assert: (self connect: page token: each key)
+					equals: each value ] ]
 ]
 
 { #category : 'tests' }

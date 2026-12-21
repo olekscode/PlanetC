@@ -86,6 +86,15 @@ PCGameServer >> acceptedMessage [
 		  yourself
 ]
 
+{ #category : 'testing' }
+PCGameServer >> accepts: aType from: aClient [
+	"Only the host page moves the game forward. Backstage and the projection only ask for the players"
+
+	aType = 'gmPlayers' ifTrue: [
+		^ aClient role = PCGameMasterRole or: [ self isProjection: aClient ] ].
+	^ aClient role = PCGameMasterRole and: [ aClient name = '[GM]' ]
+]
+
 { #category : 'as yet unclassified' }
 PCGameServer >> agentFor: aClient [
 	^ agents at: aClient name
@@ -193,6 +202,13 @@ PCGameServer >> game: anObject [
 ]
 
 { #category : 'accessing' }
+PCGameServer >> gameMasterPages [
+	"The names of the pages that log in as the game master: the host page, which the room sees and which moves the game forward, and backstage, where the game master alone follows the players"
+
+	^ #( '[GM]' '[Backstage]' )
+]
+
+{ #category : 'accessing' }
 PCGameServer >> gameMasterPath [
 
 	^ '/host'
@@ -217,14 +233,13 @@ PCGameServer >> handleGameMasterRequest: aDictionary from: aClient [
 	type := aDictionary at: 'type'.
 
 	type = 'gmLogin' ifTrue: [
-			aClient name = '[GM]' ifFalse: [ ^ self acceptProjection: aClient ].
+			(self gameMasterPages includes: aClient name) ifFalse: [
+				^ self acceptProjection: aClient ].
 			aClient role: PCGameMasterRole.
 			game catchUp: aClient.
 			^ aClient sendMessage: self acceptedMessage ].
 
-	(self isProjection: aClient) ifFalse: [
-			(aClient role = PCGameMasterRole and: [ aClient name = '[GM]' ])
-				ifFalse: [ ^ self ] ].
+	(self accepts: type from: aClient) ifFalse: [ ^ self ].
 	players := self players.
 	canStart := self canStart.
 	reply := Dictionary new
@@ -288,8 +303,7 @@ PCGameServer >> handleGameMasterRequest: aDictionary from: aClient [
 					   on: Error
 					   do: [ :e | e messageText ]) ].
 	type = 'gmFinish' ifTrue: [ ^ answer value: game finish ].
-	(type = 'gmClose' and: [ aClient role = PCGameMasterRole ]) ifTrue: [
-		^ answer value: self closeGame ].
+	type = 'gmClose' ifTrue: [ ^ answer value: self closeGame ].
 
 	type = 'gmShow' ifTrue: [
 			shown := aDictionary at: 'shown'.
@@ -326,6 +340,13 @@ PCGameServer >> nameFor: anAgent [
 	^ agents keyAtValue: anAgent ifAbsent: [ '' ]
 ]
 
+{ #category : 'accessing' }
+PCGameServer >> players [
+
+	^ super players reject: [ :each |
+		  self gameMasterPages includes: each name ]
+]
+
 { #category : 'as yet unclassified' }
 PCGameServer >> playersOf: aRole [
 	^ self clients select: [ :c | c role = aRole ]
@@ -333,8 +354,9 @@ PCGameServer >> playersOf: aRole [
 
 { #category : 'as yet unclassified' }
 PCGameServer >> refuses: aClient [
-	^ aClient name = '[GM]'
-		and: [ (aClient handshake at: 'gameMaster' ifAbsent: [ false ]) ~= true ]
+
+	^ (self gameMasterPages includes: aClient name) and: [
+		  (aClient handshake at: 'gameMaster' ifAbsent: [ false ]) ~= true ]
 ]
 
 { #category : 'projection' }
@@ -365,6 +387,7 @@ PCGameServer >> serveOn: aPortNumber [
 		mapPagesAt: {
 				'/'.
 				self gameMasterPath.
+				'/backstage'.
 				'/projection' }
 		on: dispatcher.
 

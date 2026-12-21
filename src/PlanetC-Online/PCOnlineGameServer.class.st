@@ -115,7 +115,7 @@ PCOnlineGameServer >> handleGameMasterRequest: aDictionary from: aClient [
 	"gmClose may ask to keep a test game as a normal game, before it closes"
 
 	((aDictionary at: 'type') = 'gmClose' and: [
-			 aClient role = PCGameMasterRole and: [
+			 (self accepts: 'gmClose' from: aClient) and: [
 				 (aDictionary at: 'keep' ifAbsent: [ false ]) = true ] ]) ifTrue: [
 		game recorder keepGame ].
 	^ super handleGameMasterRequest: aDictionary from: aClient
@@ -140,9 +140,8 @@ PCOnlineGameServer >> initialize [
 { #category : 'testing' }
 PCOnlineGameServer >> isGameMasterOrProjection: aClient [
 
-	^ {
-		  '[GM]'.
-		  self projection clientName } includes: aClient name
+	^ (self gameMasterPages includes: aClient name) or: [
+		  self isProjection: aClient ]
 ]
 
 { #category : 'activity' }

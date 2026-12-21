@@ -41,6 +41,48 @@ PCGameTest >> connectGameMaster [
 ]
 
 { #category : 'tests' }
+PCGameTest >> testBackstageFollowsWhoSentButDoesNotMoveTheGameForward [
+	"Backstage sees what the game master sees, and is not a player, but only the host page moves the game forward"
+
+	| backstage |
+	self startGameWith: #( 'alice' 'bob' ).
+	self connect: 'alice' from: 'phone 1'.
+	game proceed: 60.
+	self waitForPhase: 'householdsTurn'.
+	server
+		handleData: {
+				('type' -> 'move').
+				('harvesterCells' -> #( 0 7 )) } asDictionary
+		forClient: (self clientNamed: 'alice').
+	self waitForPhase: 'householdsDone'.
+
+	backstage := CMFakeWebSocket new.
+	{
+		{
+			('type' -> 'bonjour').
+			('name' -> '[Backstage]').
+			('gameMaster' -> true) }.
+		{ ('type' -> 'gmLogin') }.
+		{ ('type' -> 'gmPlayers') }.
+		{ ('type' -> 'gmProceed') } } do: [ :each |
+		backstage receive: each asDictionary ].
+	server handleWebSocket: backstage.
+
+	self
+		assert:
+			(((backstage messageOfType: 'state') at: 'moves') collect: [ :each |
+				 each at: 'sent' ]) asArray
+		equals: #( true false ).
+	self
+		assert:
+			(((backstage messageOfType: 'gmPlayers') at: 'players') collect: [
+				 :each | each at: 'name' ]) asArray
+		equals: #( 'alice' 'bob' 'rita' ).
+	self deny: (backstage types includes: 'gmProceed').
+	self assert: game phase equals: 'householdsDone'
+]
+
+{ #category : 'tests' }
 PCGameTest >> testChoicesSentWhenTheTimeIsOverAreAccepted [
 
 	self startGameWith: #( 'alice' ).
