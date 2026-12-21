@@ -109,13 +109,14 @@ PCCoordinator >> address: aPage ofGame: aCode token: aToken identity: anArray [
 
 { #category : 'pages' }
 PCCoordinator >> answer: aRequest with: aDispatcher [
-	"Answer my page or request at the address of aRequest. Any other address is one where no game runs"
+	"Answer my page or request at the address of aRequest. Every address under /data is the dashboard, which shows the part of its address. Any other address is one where no game runs"
 
 	| response |
 	response := aDispatcher handleRequest: aRequest.
-	^ response code = 404
-		  ifTrue: [ self redirectFromGameAddress: aRequest ]
-		  ifFalse: [ response ]
+	response code = 404 ifFalse: [ ^ response ].
+	^ aRequest uri firstPathSegment = 'data'
+		  ifTrue: [ aDispatcher handleRequest: (ZnRequest get: '/data') ]
+		  ifFalse: [ self redirectFromGameAddress: aRequest ]
 ]
 
 { #category : 'accessing' }
@@ -269,10 +270,7 @@ PCCoordinator >> mapPagesOn: aDispatcher [
 
 	PCGameServer mapPagesAt: #(  ) on: aDispatcher.
 	PCGameServer mapPage: 'home.html' at: '/' on: aDispatcher.
-	PCGameServer
-		mapPage: 'dashboard.html'
-		at: '/dashboard'
-		on: aDispatcher.
+	PCGameServer mapPage: 'dashboard.html' at: '/data' on: aDispatcher.
 	aDispatcher
 		map: '/app/login'
 		to: [ :request :response | mutex critical: [ self logIn: request ] ];

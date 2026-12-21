@@ -353,9 +353,11 @@ PCCoordinatorTest >> testServesTheHomePage [
 	self
 		assert: (self get: '/assets/app.js') contents
 		equals: 'the script'.
-	self
-		assert: (self get: '/dashboard') contents
-		equals: 'the dashboard'
+	#( '/data' '/data/' '/data/523/charts' '/data/compare/differences' )
+		do: [ :each |
+				self
+					assert: (self get: each) contents = 'the dashboard'
+					description: each ]
 ]
 
 { #category : 'tests' }
