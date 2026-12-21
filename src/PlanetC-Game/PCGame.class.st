@@ -112,20 +112,18 @@ PCGame >> broadcastRegeneration [
 
 { #category : 'results' }
 PCGame >> broadcastResults [
+
 	server householdClients do: [ :client |
-		[ | household gains |
-		household := server agentFor: client.
-		gains := household gains.
-		client sendMessage: (Dictionary new
-			at: 'type' put: 'roundResult';
-			at: 'round' put: gains size;
-			at: 'gain' put: (gains ifEmpty: [ 0 ] ifNotEmpty: [ :g | g last ]);
-			at: 'total' put: (gains inject: 0 into: [ :sum :each | sum + each ]);
-			at: 'stock' put: household stock;
-			at: 'harvesters' put: (self harvesterResultsFor: household);
-			yourself) ]
-			on: Error
-			do: [ :e | Transcript crShow: 'Could not send results to ', client name printString, ': ', e messageText ] ]
+			[
+				client sendMessage:
+					((self roundResultOf: (server agentFor: client))
+						 at: 'type' put: 'roundResult';
+						 yourself) ]
+				on: Error
+				do: [ :e |
+						Transcript crShow:
+							'Could not send results to ' , client name printString , ': '
+							, e messageText ] ]
 ]
 
 { #category : 'game flow' }
@@ -190,12 +188,41 @@ PCGame >> changeMove: cellIds ofHousehold: index [
 	^ 'ok'
 ]
 
+{ #category : 'deductions' }
+PCGame >> changedDeductionsOf: aHousehold by: units inRound: round [
+	"A round not saved yet saves its deductions with it"
+
+	round < self cormasModel currentStep ifTrue: [
+			self saveData: [
+					recorder
+						deductionsOf: aHousehold
+						changedBy: units
+						inRound: round
+						of: self ] ].
+	server publishState
+]
+
 { #category : 'game flow' }
 PCGame >> correctProtection: cellIds [
 	"The game master's correction of the park manager's choice, after their turn"
 
 	self phase = 'rangerDone' ifFalse: [ ^ 'notReady' ].
 	self showProtection: cellIds.
+	^ 'ok'
+]
+
+{ #category : 'deductions' }
+PCGame >> deductFrom: index [
+	"Take 1 unit of biomass from the stock of a family, in the round the game master sees. Before the first harvest, it belongs to round 1"
+
+	| household round |
+	self isInLobby ifTrue: [ ^ 'notReady' ].
+	household := self cormasModel households asArray
+		             at: index
+		             ifAbsent: [ ^ 'notReady' ].
+	round := self roundOnScreen max: 1.
+	household deductIn: round.
+	self changedDeductionsOf: household by: 1 inRound: round.
 	^ 'ok'
 ]
 
@@ -273,7 +300,7 @@ PCGame >> move: cellIds for: aHousehold [
 
 { #category : 'broadcast' }
 PCGame >> moves [
-	"The cell of each harvester of each family, or 0 when it is not placed, and whether the family sent its move in the last turn of the families"
+	"The cell of each harvester of each family, or 0 when it is not placed, whether the family sent its move in the last turn of the families, and how many units were deducted from it"
 
 	| model |
 	model := self cormasModel.
@@ -286,6 +313,7 @@ PCGame >> moves [
 					ifTrue: [ model cells indexOf: harvester cell ]
 					ifFalse: [ 0 ] ]);
 			at: 'sent' put: (householdsWithMove includes: household);
+			at: 'deductions' put: household deductionCount;
 			yourself ]
 ]
 
@@ -438,6 +466,31 @@ PCGame >> resumeTurn [
 		^ self waitForRangerTurn: self currentRound currentPhase ]
 ]
 
+{ #category : 'accessing' }
+PCGame >> roundOnScreen [
+	"The round being played, or the round whose results are shown"
+
+	^ (#( 'newBiomass' 'rangerTurn' 'rangerDone' 'householdsTurn'
+	      'householdsDone' ) includes: self phase)
+		  ifTrue: [ self cormasModel currentStep ]
+		  ifFalse: [ self cormasModel currentStep - 1 ]
+]
+
+{ #category : 'results' }
+PCGame >> roundResultOf: aHousehold [
+
+	| gains |
+	gains := aHousehold gains.
+	^ Dictionary new
+		  at: 'round' put: gains size;
+		  at: 'gain' put: (gains ifEmpty: [ 0 ] ifNotEmpty: [ gains last ]);
+		  at: 'total' put: aHousehold totalGain;
+		  at: 'deducted' put: aHousehold deductionCount;
+		  at: 'stock' put: aHousehold stock;
+		  at: 'harvesters' put: (self harvesterResultsFor: aHousehold);
+		  yourself
+]
+
 { #category : 'game flow' }
 PCGame >> runStep [
 	super runStep.
@@ -497,12 +550,12 @@ PCGame >> sessionResults [
 				at: 'name' put: (server nameFor: household);
 				at: 'gains' put: gains asArray;
 				at: 'total' put: household totalGain;
+				at: 'deducted' put: household deductionCount;
 				at: 'stock' put: household stock;
 				at: 'harvesters' put: (self harvesterResultsFor: household);
 				yourself ]);
 		at: 'ranger' put: rangerRounds asArray;
 		yourself
-
 ]
 
 { #category : 'game flow' }
@@ -572,10 +625,9 @@ PCGame >> startSecondSession [
 
 { #category : 'as yet unclassified' }
 PCGame >> stateFor: aClient [
-	| model step isHousehold household hidden gains state phase |
+	| model isHousehold household hidden state phase |
 	model := self cormasModel.
 	phase := self phase.
-	step := model currentStep.
 	isHousehold := aClient role = PCHouseHoldRole.
 	isHousehold ifTrue: [ household := server agentFor: aClient ].
 
@@ -587,9 +639,8 @@ PCGame >> stateFor: aClient [
 		at: 'phase' put: phase;
 		at: 'session' put: session;
 		at: 'harvesterCount' put: (isHousehold ifTrue: [ household harvesters size ] ifFalse: [ 0 ]);
-		at: 'round' put: ((#('newBiomass' 'rangerTurn' 'rangerDone' 'householdsTurn' 'householdsDone') includes: phase)
-			ifTrue: [ step ]
-			ifFalse: [ step - 1 ]);
+		at: 'deductions' put: (isHousehold ifTrue: [ household deductionCount ] ifFalse: [ 0 ]);
+		at: 'round' put: self roundOnScreen;
 		at: 'turn' put: (phase = 'rangerTurn'
 			ifTrue: [ 'ranger' ]
 			ifFalse: [ phase = 'householdsTurn' ifTrue: [ 'households' ] ifFalse: [ '' ] ]);
@@ -628,19 +679,24 @@ PCGame >> stateFor: aClient [
 			at: 'finalResults' put: (self resultsMessage at: 'ranger' put: rangerRounds asArray; at: 'session'   put: session; yourself);
 			yourself ].
 
-
-	(isHousehold and: [ #('ready' 'regenerated' 'ended') includes: phase ]) ifTrue: [
-		gains := household gains.
-		gains ifNotEmpty: [
-			state at: 'roundResult' put: (Dictionary new
-				at: 'round' put: gains size;
-				at: 'gain' put: gains last;
-				at: 'total' put: (gains inject: 0 into: [ :sum :each | sum + each ]);
-				at: 'stock' put: household stock;
-				at: 'harvesters' put: (self harvesterResultsFor: household);
-				yourself) ] ].
+	(isHousehold and: [ (#('ready' 'regenerated' 'ended') includes: phase) and: [ household gains notEmpty ] ]) ifTrue: [
+		state at: 'roundResult' put: (self roundResultOf: household) ].
 	^ state
+]
 
+{ #category : 'deductions' }
+PCGame >> undoDeductionOf: index [
+
+	| household |
+	household := self cormasModel households asArray
+		             at: index
+		             ifAbsent: [ ^ 'notReady' ].
+	household deductionCount = 0 ifTrue: [ ^ 'notReady' ].
+	self
+		changedDeductionsOf: household
+		by: -1
+		inRound: household undoDeduction.
+	^ 'ok'
 ]
 
 { #category : 'game flow' }

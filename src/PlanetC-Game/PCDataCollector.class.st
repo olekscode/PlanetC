@@ -21,6 +21,7 @@ A recorder of a game answers these messages:
 - `rangerTurnStarted:` and `householdsTurnStarted:` tell when a turn starts, with its seconds.
 - `gameMasterMoved:` gives the harvesters the game master has just moved.
 - `saveRound:of:` records a round that has just been calculated.
+- `deductionsOf:changedBy:inRound:of:` changes the stocks of a family in a round already saved, when the game master deducts or undoes a deduction on its results.
 
 Another recorder is given to a game before it starts:
 
@@ -46,6 +47,33 @@ Class {
 	#package : 'PlanetC-Game',
 	#tag : 'Data'
 }
+
+{ #category : 'recording' }
+PCDataCollector >> deductionsOf: aHousehold changedBy: units inRound: round of: aGame [
+	"Rewrite the stocks of the family in the saved round of the deductions and in the saved rounds after it"
+
+	| file family lines keys rows |
+	file := folder / 'family_stocks.csv'.
+	family := (aGame cormasModel households asArray indexOf: aHousehold)
+		          printString.
+	lines := file contents lines.
+	keys := lines first splitOn: $,.
+	rows := lines allButFirst collect: [ :line |
+			        (keys
+				         with: (line splitOn: $,)
+				         collect: [ :key :value | key -> value ])
+				        asOrderedDictionary ].
+	(rows select: [ :row |
+			 (row at: 'game_id') = gameId and: [
+					 (row at: 'session_id') = sessionId and: [
+							 (row at: 'family') = family and: [
+								 (row at: 'round_id') asInteger >= round ] ] ] ]) do: [ :row |
+			row at: 'stock' put: (row at: 'stock') asInteger - units.
+			(row at: 'round_id') asInteger = round ifTrue: [
+				row at: 'deducted' put: (row at: 'deducted') asInteger + units ] ].
+	file ensureDelete.
+	self write: rows to: 'family_stocks'
+]
 
 { #category : 'accessing' }
 PCDataCollector >> folder [
@@ -124,12 +152,15 @@ PCDataCollector >> saveCellStates: round of: aGame [
 
 { #category : 'accessing' }
 PCDataCollector >> saveFamilyStocks: round of: aGame [
+
 	self
-		write: (aGame cormasModel households asArray withIndexCollect: [ :family :f |
-			self row: {
-				'round_id' -> round.
-				'family' -> f.
-				'stock' -> family stock } ])
+		write:
+			(aGame cormasModel households asArray withIndexCollect: [ :family :f |
+					 self row: {
+							 ('round_id' -> round).
+							 ('family' -> f).
+							 ('stock' -> family stock).
+							 ('deducted' -> (family deductionsIn: round)) } ])
 		to: 'family_stocks'
 ]
 

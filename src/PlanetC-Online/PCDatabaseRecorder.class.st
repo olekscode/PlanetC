@@ -5,6 +5,7 @@ I record a game of Planet C online in its `PCDatabase`: its players, and each ro
 
 - I save each round as one SQL string, so that it is stored completely or not at all, and saving it twice stores it once.
 - I remember when each turn of the round started, its timer, and which harvesters the game master moved, until the round is saved.
+- I change the stocks of a round already saved when the game master deducts on its results.
 - I name players by the name they joined with, and give each family its number in the game.
 - I delete a test game with everything saved of it when it closes, unless its game master chose to keep it as a normal game.
 
@@ -77,6 +78,21 @@ PCDatabaseRecorder >> closeGame [
 	saver save:
 		'UPDATE games SET status = ''closed'', updated_at = now() WHERE id = '
 		, gameId printString
+]
+
+{ #category : 'recording' }
+PCDatabaseRecorder >> deductionsOf: aHousehold changedBy: units inRound: round of: aGame [
+	"Change at once the saved round of the deductions, and the stocks of the saved rounds after it"
+
+	saver save:
+		('UPDATE family_stocks s SET stock = s.stock - {1}, deducted = s.deducted + CASE WHEN r.number = {2} THEN {1} ELSE 0 END FROM rounds r, players p WHERE r.id = s.round_id AND p.id = s.player_id AND r.game_id = {3} AND r.session = {4} AND r.number >= {2} AND p.name = {5}'
+			 format: ({
+					  units.
+					  round.
+					  gameId.
+					  session.
+					  (aGame server nameFor: aHousehold) } collect: [ :each |
+					  self literal: each ]))
 ]
 
 { #category : 'accessing' }
@@ -156,6 +172,14 @@ PCDatabaseRecorder >> keepGame [
 	saver save:
 		'UPDATE games SET is_test = false, updated_at = now() WHERE id = '
 		, gameId printString
+]
+
+{ #category : 'sql' }
+PCDatabaseRecorder >> literal: anObject [
+	"Answer anObject as SQL, with a string quoted and nil as NULL"
+
+	^ String streamContents: [ :s |
+		  anObject p3PrintUsing: P3FormattedStatement new on: s ]
 ]
 
 { #category : 'recording' }
@@ -260,7 +284,7 @@ PCDatabaseRecorder >> sqlForRound: round of: aGame [
 			<< (self insertInto: 'harvesters (round_id, player_id, number, cell, biomass, moved_by_game_master)' select: 'p.id, v.number, v.cell::integer, v.biomass, v.moved' from: (self harvesterRowsOf: aGame) as: 'v(name, number, cell, biomass, moved)');
 			<< players;
 			<< ') ';
-			<< (self insertInto: 'family_stocks (round_id, player_id, stock)' select: 'p.id, v.stock' from: (self stockRowsOf: aGame) as: 'v(name, stock)');
+			<< (self insertInto: 'family_stocks (round_id, player_id, stock, deducted)' select: 'p.id, v.stock, v.deducted' from: (self stockRowsOf: aGame inRound: round) as: 'v(name, stock, deducted)');
 			<< players ]
 ]
 
@@ -272,27 +296,20 @@ PCDatabaseRecorder >> startNewRound [
 ]
 
 { #category : 'sql' }
-PCDatabaseRecorder >> stockRowsOf: aGame [
+PCDatabaseRecorder >> stockRowsOf: aGame inRound: round [
 
 	^ aGame cormasModel households asArray collect: [ :family |
 			  {
 				  (aGame server nameFor: family).
-				  family stock } ]
+				  family stock.
+				  (family deductionsIn: round) } ]
 ]
 
 { #category : 'sql' }
 PCDatabaseRecorder >> values: rows [
-	"Answer the rows as the SQL of a VALUES list, with strings quoted and nil as NULL"
+	"Answer the rows as the SQL of a VALUES list"
 
-	| printer |
-	printer := P3FormattedStatement new.
-	^ String streamContents: [ :s |
-			  rows
-				  do: [ :row |
-						  s nextPut: $(.
-						  row
-							  do: [ :each | each p3PrintUsing: printer on: s ]
-							  separatedBy: [ s nextPutAll: ', ' ].
-						  s nextPut: $) ]
-				  separatedBy: [ s nextPutAll: ', ' ] ]
+	^ ', ' join: (rows collect: [ :row |
+			   '(' , (', ' join: (row collect: [ :each | self literal: each ]))
+			   , ')' ])
 ]

@@ -4,7 +4,8 @@ Class {
 	#instVars : [
 		'tile',
 		'gains',
-		'harvesters'
+		'harvesters',
+		'deductions'
 	],
 	#category : 'PlanetC-Model',
 	#package : 'PlanetC-Model'
@@ -13,6 +14,32 @@ Class {
 { #category : 'initialization' }
 PCHousehold >> addHarvester: aHarvester [
 	harvesters add: aHarvester
+]
+
+{ #category : 'deductions' }
+PCHousehold >> deductIn: aRound [
+	"Take 1 unit of biomass from the stock, in the round the game master sees"
+
+	self deductions add: aRound
+]
+
+{ #category : 'deductions' }
+PCHousehold >> deductionCount [
+
+	^ self deductions size
+]
+
+{ #category : 'deductions' }
+PCHousehold >> deductions [
+	"A family written to its game file before there were deductions has none"
+
+	^ deductions ifNil: [ deductions := OrderedCollection new ]
+]
+
+{ #category : 'deductions' }
+PCHousehold >> deductionsIn: aRound [
+
+	^ self deductions occurrencesOf: aRound
 ]
 
 { #category : 'initialization' }
@@ -27,9 +54,11 @@ PCHousehold >> harvesters [
 
 { #category : 'initialization' }
 PCHousehold >> initialize [
+
 	super initialize.
 	gains := OrderedCollection new.
-	harvesters := OrderedCollection new
+	harvesters := OrderedCollection new.
+	deductions := OrderedCollection new
 ]
 
 { #category : 'removing' }
@@ -68,7 +97,10 @@ PCHousehold >> resetHarvest [
 
 { #category : 'accessing' }
 PCHousehold >> stock [
+	"What was harvested, minus what the harvesters ate and what the game master deducted"
+
 	^ self totalGain - (gains size * harvesters size)
+	  - self deductionCount
 ]
 
 { #category : 'accessing' }
@@ -86,4 +118,11 @@ PCHousehold >> tile: anObject [
 { #category : 'accessing' }
 PCHousehold >> totalGain [
 	^ gains inject: 0 into: [ :sum :each | sum + each ]
+]
+
+{ #category : 'deductions' }
+PCHousehold >> undoDeduction [
+	"Give back the last unit deducted, and answer its round"
+
+	^ self deductions removeLast
 ]

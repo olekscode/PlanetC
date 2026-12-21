@@ -109,6 +109,39 @@ PCDatabaseRecorderTest >> testCorrectionsOfTheGameMasterAreMarked [
 ]
 
 { #category : 'tests' }
+PCDatabaseRecorderTest >> testDeductionsAreSavedWithTheRoundOnScreen [
+	"A deduction before a round is saved goes with its rows; one on the results of a saved round changes its row at once, and so does its undo"
+
+	| alice stockOfRound1 |
+	self startGameWith: #( 'alice' ).
+	alice := self householdOf: 'alice'.
+	game deductFrom: 1.
+	self playRound.
+	game
+		deductFrom: 1;
+		deductFrom: 1;
+		undoDeductionOf: 1.
+	stockOfRound1 := alice stock.
+	self
+		proceedTo: 'regenerated';
+		proceedTo: 'rangerDone';
+		playRound.
+
+	self
+		assert: (self rows:
+				 'SELECT r.number, s.stock, s.deducted FROM family_stocks s JOIN rounds r ON r.id = s.round_id ORDER BY r.number')
+		equals: {
+				{
+					1.
+					stockOfRound1.
+					2 }.
+				{
+					2.
+					alice stock.
+					0 } }
+]
+
+{ #category : 'tests' }
 PCDatabaseRecorderTest >> testPlayedRoundsAreSavedOnce [
 	| lastRound |
 	self startGameWith: #( 'alice' 'bob' ).

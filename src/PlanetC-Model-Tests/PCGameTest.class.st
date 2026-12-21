@@ -27,6 +27,20 @@ Class {
 }
 
 { #category : 'tests' }
+PCGameTest >> connectBackstage [
+
+	| ws |
+	ws := CMFakeWebSocket new.
+	ws receive: {
+			('type' -> 'bonjour').
+			('name' -> '[Backstage]').
+			('gameMaster' -> true) } asDictionary.
+	ws receive: { ('type' -> 'gmLogin') } asDictionary.
+	server handleWebSocket: ws.
+	^ ws
+]
+
+{ #category : 'tests' }
 PCGameTest >> connectGameMaster [
 
 	| ws |
@@ -38,6 +52,55 @@ PCGameTest >> connectGameMaster [
 	ws receive: { ('type' -> 'gmLogin') } asDictionary.
 	server handleWebSocket: ws.
 	^ ws
+]
+
+{ #category : 'tests' }
+PCGameTest >> testBackstageDeductsFromAFamilyAtAnyMomentAndTheFamilyLearnsIt [
+	"Only backstage deducts 1 unit of biomass from the stock of a family, during a turn or on the results, and undoes the last deduction. The family's phone learns the count and its lower stock at once"
+
+	| phone deduct lastState result |
+	self startGameWith: #( 'alice' ).
+	phone := self connect: 'alice' from: 'phone 1'.
+	self
+		connectGameMaster;
+		connectBackstage.
+	deduct := [ :type :pageName |
+		          server
+			          handleData: {
+					          ('type' -> type).
+					          ('household' -> 1) } asDictionary
+			          forClient: (self clientNamed: pageName) ].
+	lastState := [
+		             phone messages reverse detect: [ :each |
+			             (each at: 'type' ifAbsent: [ '' ]) = 'state' ] ].
+	game proceed: 60.
+	self waitForPhase: 'householdsTurn'.
+
+	deduct value: 'gmDeduct' value: '[GM]'.
+	deduct value: 'gmDeduct' value: '[Backstage]'.
+	deduct value: 'gmDeduct' value: '[Backstage]'.
+	deduct value: 'gmUndoDeduction' value: '[Backstage]'.
+	self assert: (lastState value at: 'deductions') equals: 1.
+
+	server
+		handleData: {
+				('type' -> 'move').
+				('harvesterCells' -> #( 1 2 )) } asDictionary
+		forClient: (self clientNamed: 'alice').
+	self waitForPhase: 'householdsDone'.
+	self proceedTo: 'ready'.
+	result := lastState value at: 'roundResult'.
+	self
+		assert: (result at: 'stock')
+		equals:
+		(result at: 'total') - (self householdOf: 'alice') harvesters size
+		- 1.
+
+	deduct value: 'gmDeduct' value: '[Backstage]'.
+	self assert: (lastState value at: 'deductions') equals: 2.
+	self
+		assert: ((lastState value at: 'roundResult') at: 'stock')
+		equals: (result at: 'stock') - 1
 ]
 
 { #category : 'tests' }
@@ -276,19 +339,12 @@ PCGameTest >> testGameOverSendsThePlayersAwayAndOpensANewGame [
 PCGameTest >> testOnlyBackstageCorrectsTheProtectedCellsAfterTheParkManagersTurn [
 	"Backstage corrects the park manager's cells between the park manager's turn and the families' turn, and every phone sees the correction"
 
-	| phone backstage correct protectedCells lastProtection |
+	| phone correct protectedCells lastProtection |
 	self startGameWith: #( 'alice' ).
 	phone := self connect: 'alice' from: 'phone 1'.
-	backstage := CMFakeWebSocket new.
-	{
-		{
-			('type' -> 'bonjour').
-			('name' -> '[Backstage]').
-			('gameMaster' -> true) }.
-		{ ('type' -> 'gmLogin') } } do: [ :each |
-		backstage receive: each asDictionary ].
-	server handleWebSocket: backstage.
-	self connectGameMaster.
+	self
+		connectBackstage;
+		connectGameMaster.
 	correct := [ :cells :pageName |
 		           server
 			           handleData: {
@@ -362,13 +418,29 @@ PCGameTest >> testProjectionShowsThePositionsOnlyOnceTheyArePublic [
 
 { #category : 'tests' }
 PCGameTest >> testRoundsAreSavedByTheRecorderOfTheGame [
+	"A deduction on the results of a saved round changes its line of the stocks"
+
 	| folder |
 	folder := FileSystem memory root.
-	game recorder: (PCDataCollector new folder: folder; yourself).
+	game recorder: (PCDataCollector new
+			 folder: folder;
+			 yourself).
 	game newGame.
 	self startGameWith: #( 'alice' ).
 	self playRound.
-	self assert: (folder / 'cell_states.csv') contents lines size equals: model cells size + 1
+	game deductFrom: 1.
+	self
+		assert: (folder / 'cell_states.csv') contents lines size
+		equals: model cells size + 1.
+	self
+		assert:
+			((folder / 'family_stocks.csv') contents lines collect: [ :each |
+				 ((each splitOn: $,) last: 2) asArray ])
+		equals: {
+				#( 'stock' 'deducted' ).
+				{
+					(self householdOf: 'alice') stock printString.
+					'1' } }
 ]
 
 { #category : 'tests' }

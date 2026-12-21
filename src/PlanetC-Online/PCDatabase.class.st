@@ -212,7 +212,9 @@ CREATE TABLE IF NOT EXISTS family_stocks (
 	round_id integer NOT NULL REFERENCES rounds,
 	player_id integer NOT NULL REFERENCES players,
 	stock integer NOT NULL,
-	PRIMARY KEY (round_id, player_id));'
+	PRIMARY KEY (round_id, player_id));
+
+ALTER TABLE family_stocks ADD COLUMN IF NOT EXISTS deducted integer NOT NULL DEFAULT 0;'
 ]
 
 { #category : 'executing' }
