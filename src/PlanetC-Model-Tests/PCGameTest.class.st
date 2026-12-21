@@ -41,10 +41,10 @@ PCGameTest >> connectGameMaster [
 ]
 
 { #category : 'tests' }
-PCGameTest >> testBackstageFollowsWhoSentButDoesNotMoveTheGameForward [
-	"Backstage sees what the game master sees, and is not a player, but only the host page moves the game forward"
+PCGameTest >> testBackstageFollowsWhoSentAndCorrectsMovesButDoesNotMoveTheGameForward [
+	"Backstage sees what the game master sees, and is not a player. Only backstage corrects the moves, and only the host page moves the game forward"
 
-	| backstage |
+	| backstage cells harvesterCells |
 	self startGameWith: #( 'alice' 'bob' ).
 	self connect: 'alice' from: 'phone 1'.
 	game proceed: 60.
@@ -52,9 +52,16 @@ PCGameTest >> testBackstageFollowsWhoSentButDoesNotMoveTheGameForward [
 	server
 		handleData: {
 				('type' -> 'move').
-				('harvesterCells' -> #( 0 7 )) } asDictionary
+				('harvesterCells' -> #( 1 7 )) } asDictionary
 		forClient: (self clientNamed: 'alice').
 	self waitForPhase: 'householdsDone'.
+	self connectGameMaster.
+	server
+		handleData: {
+				('type' -> 'gmMove').
+				('household' -> 1).
+				('harvesterCells' -> #( 5 6 )) } asDictionary
+		forClient: (self clientNamed: '[GM]').
 
 	backstage := CMFakeWebSocket new.
 	{
@@ -64,10 +71,26 @@ PCGameTest >> testBackstageFollowsWhoSentButDoesNotMoveTheGameForward [
 			('gameMaster' -> true) }.
 		{ ('type' -> 'gmLogin') }.
 		{ ('type' -> 'gmPlayers') }.
-		{ ('type' -> 'gmProceed') } } do: [ :each |
+		{ ('type' -> 'gmProceed') }.
+		{
+			('type' -> 'gmMove').
+			('household' -> 2).
+			('harvesterCells' -> #( 3 4 )) } } do: [ :each |
 		backstage receive: each asDictionary ].
 	server handleWebSocket: backstage.
 
+	cells := game cormasModel cells.
+	harvesterCells := game cormasModel households asArray collect: [
+		                  :each |
+		                  (each harvesters first: 2) asArray collect: [ :harvester |
+			                  harvester cell ] ].
+	self assert: harvesterCells equals: {
+			{
+				(cells at: 1).
+				(cells at: 7) }.
+			{
+				(cells at: 3).
+				(cells at: 4) } }.
 	self
 		assert:
 			(((backstage messageOfType: 'state') at: 'moves') collect: [ :each |
