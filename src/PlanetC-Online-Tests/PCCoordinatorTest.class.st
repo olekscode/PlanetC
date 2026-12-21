@@ -29,7 +29,7 @@ PCCoordinatorTest >> createGameWith: aToken isTest: aBoolean [
 	"Create a game and answer its code, read from the address of the game master page it leads to"
 
 	| response |
-	response := self post: '/games' fields: {
+	response := self post: '/app/games' fields: {
 			            ('token' -> aToken).
 			            ('organisation' -> 'Lycée Sainte-Anne').
 			            ('description' -> 'Seconde B').
@@ -62,7 +62,7 @@ PCCoordinatorTest >> get: aPath [
 { #category : 'running' }
 PCCoordinatorTest >> logIn: aLogin password: aPassword [
 
-	^ self post: '/login' fields: {
+	^ self post: '/app/login' fields: {
 			  ('login' -> aLogin).
 			  ('password' -> aPassword) } asDictionary
 ]
@@ -73,7 +73,7 @@ PCCoordinatorTest >> openGamesOf: aToken [
 
 	| response |
 	response := self
-		            post: '/open-games'
+		            post: '/app/open-games'
 		            fields: { ('token' -> aToken) } asDictionary.
 	^ ((STONJSON fromString: response contents) at: 'games')
 		  collect: [ :each | each at: 'code' ]
@@ -258,16 +258,16 @@ PCCoordinatorTest >> testOnlyALoggedInGameMasterCanRunTheBrowserCheck [
 
 	| token speed echo |
 	token := (self tokenOf: 'pierre.bommel' password: 'p1') urlEncoded.
-	speed := [ :aToken | self get: '/speed?token=' , aToken ].
+	speed := [ :aToken | self get: '/app/speed?token=' , aToken ].
 	self assert: (speed value: 'forged.token') code equals: 403.
 	self assert: (speed value: token) contents size equals: 100000.
 	self
 		should: [
-			ZnWebSocket to:
-			'ws://127.0.0.1:8750/echo?token=forged.token' asZnUrl ]
+				ZnWebSocket to:
+				'ws://127.0.0.1:8750/app/echo?token=forged.token' asZnUrl ]
 		raise: ZnWebSocketFailed.
 	echo := ZnWebSocket to:
-	        ('ws://127.0.0.1:8750/echo?token=' , token) asZnUrl.
+	        ('ws://127.0.0.1:8750/app/echo?token=' , token) asZnUrl.
 	[
 		echo sendMessage: 'ping 1'.
 		self assert: echo readMessage equals: 'ping 1' ] ensure: [
@@ -338,7 +338,7 @@ PCCoordinatorTest >> testWrongPasswordOrTokenGetsNothing [
 		assert: (self logIn: 'pierre.bommel' password: 'wrong') code
 		equals: 403.
 	self
-		assert: (self post: '/games' fields: {
+		assert: (self post: '/app/games' fields: {
 					 ('token' -> 'forged.token').
 					 ('organisation' -> 'Lycée Sainte-Anne').
 					 ('description' -> '').
@@ -352,7 +352,7 @@ PCCoordinatorTest >> testWrongPasswordOrTokenGetsNothing [
 		equals: 1.
 	self
 		assert: (self
-				 post: '/open-games'
+				 post: '/app/open-games'
 				 fields: { ('token' -> 'forged.token') } asDictionary) code
 		equals: 403.
 	self

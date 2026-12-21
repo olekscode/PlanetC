@@ -278,7 +278,7 @@ PCStatusPage >> resourcesOf: aStatus on: aStream [
 
 { #category : 'private' }
 PCStatusPage >> script [
-	"Download from /speed for 5 seconds, with 6 requests at a time. Then send a message every 2 seconds on the WebSocket of /echo for a minute, and tell whether every one came back"
+	"Download from /app/speed for 5 seconds, with 6 requests at a time. Then send a message every 2 seconds on the WebSocket of /app/echo for a minute, and tell whether every one came back"
 
 	^ '<script>
 async function downloadSpeed(token) {
@@ -287,7 +287,7 @@ async function downloadSpeed(token) {
   let bytes = 0;
   const download = async () => {
     while (seconds() < 5) {
-      const response = await fetch("speed?token=" + token, { cache: "no-store", signal: AbortSignal.timeout(20000) });
+      const response = await fetch("/app/speed?token=" + token, { cache: "no-store", signal: AbortSignal.timeout(20000) });
       if (!response.ok) throw new Error("refused");
       const piece = await response.arrayBuffer();
       bytes += piece.byteLength;
@@ -311,7 +311,7 @@ async function checkBrowser(button) {
   } catch (error) {
     speed = "The download speed could not be measured.";
   }
-  const url = new URL("echo?token=" + token, location.href);
+  const url = new URL("/app/echo?token=" + token, location.href);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   let opened = false, done = false, sent = 0, answered = 0, timer;
   const end = (ok, text) => {

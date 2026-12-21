@@ -255,7 +255,7 @@ PCCoordinator >> logIn: aRequest [
 
 { #category : 'running' }
 PCCoordinator >> mapPagesOn: aDispatcher [
-	"The home page has its own path, because the page at / is the one of the players in a local game"
+	"The home page has its own path, because the page at / is the one of the players in a local game. The requests of the pages are under /app/"
 
 	PCGameServer mapPagesAt: #( '/home' ) on: aDispatcher.
 	PCGameServer
@@ -264,11 +264,11 @@ PCCoordinator >> mapPagesOn: aDispatcher [
 		on: aDispatcher.
 	aDispatcher
 		map: '/' to: [ :request :response | ZnResponse redirect: 'home' ];
-		map: '/login'
+		map: '/app/login'
 		to: [ :request :response | mutex critical: [ self logIn: request ] ];
-		map: '/open-games' to: [ :request :response |
+		map: '/app/open-games' to: [ :request :response |
 			mutex critical: [ self giveOpenGames: request ] ];
-		map: '/games'
+		map: '/app/games'
 		to: [ :request :response |
 			mutex critical: [ self createGame: request ] ]
 ]
@@ -453,8 +453,8 @@ PCCoordinator >> startOn: aPortNumber [
 		map: '/status'
 		to: [ :request :response |
 			mutex critical: [ self showStatus: request ] ];
-		map: '/echo' to: [ :request :response | self echo: request ];
-		map: '/speed' to: [ :request :response | self speed: request ].
+		map: '/app/echo' to: [ :request :response | self echo: request ];
+		map: '/app/speed' to: [ :request :response | self speed: request ].
 	server := (ZnServer on: aPortNumber)
 		          bindingAddress: NetNameResolver loopBackAddress;
 		          delegate: dispatcher;
